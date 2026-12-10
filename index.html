@@ -34,30 +34,19 @@
 <div class="layout">
 <aside>
   <h3>📁 Explorador — Meu Computador</h3>
-  <p style="color:var(--muted);font-size:12px;line-height:1.5;margin-top:0">Somente as <b style="color:var(--text)">pastas reais do PC ou do celular</b>. Arraste um arquivo para o player ou clique para adicionar à playlist.</p>
+  <p style="color:var(--muted);font-size:12px;line-height:1.5;margin-top:0">Navegue pelas <b style="color:var(--text)">pastas reais do PC</b> aqui dentro: clique numa pasta para entrar, volte com <b style="color:var(--text)">⬆ Subir</b> ou <b style="color:var(--text)">🏠 Este Computador</b>. <b style="color:var(--text)">Botão direito</b> (ou toque longo) numa pasta ou arquivo abre as opções — inclusive <b style="color:var(--text)">adicionar a pasta inteira à playlist</b>. Com a ponte do Windows (versão instalada), as unidades reais aparecem direto; na web, o navegador pede a pasta uma única vez.</p>
 
   <div class="pc-window" aria-label="Janela de pastas reais do PC">
     <div class="pc-titlebar"><span class="pc-dot" style="background:#ff3355"></span><span class="pc-dot" style="background:#ffe600"></span><span class="pc-dot" style="background:var(--green)"></span><b style="font-size:12px;margin-left:4px">🖥️ Explorador de Arquivos — Este Computador</b></div>
-    <div class="pc-path"><input id="pcPath" value="C:\Radio" aria-label="Caminho atual do PC"><button class="btn" style="min-height:34px;padding:6px 10px" onclick="toast('Caminho: '+document.getElementById('pcPath').value)">Ir</button></div>
-    <div style="padding:8px 8px 0"><button class="btn primary" style="width:100%" onclick="connectRealFolder()">📂 Conectar pasta real do PC</button><p style="font-size:11px;color:var(--muted);line-height:1.5;margin:8px 2px 0">Abre o seletor do Windows/navegador e lista aqui as pastas e arquivos reais da pasta que você escolher. Sem permissão, a árvore abaixo mostra a estrutura do seu PC de rádio.</p></div>
-    <div class="pc-tree" id="pcTree">
-      <div class="pc-node" data-pc="pc">🖥️ Este Computador <span>›</span></div>
-      <div class="pc-node child" data-pc="c">💾 Disco Local (C:) <span>›</span></div>
-      <div class="pc-node child2 active" data-pc="radio">📻 C:\Radio <span>●</span></div>
-      <div class="pc-node child2" data-pc="musicas">🎵 C:\Radio\Musicas <span>›</span></div>
-      <div class="pc-node child2" data-pc="vinhetas">🎙️ C:\Radio\Vinhetas <span>›</span></div>
-      <div class="pc-node child2" data-pc="comerciais">📢 C:\Radio\Comerciais <span>›</span></div>
-      <div class="pc-node child2" data-pc="horacerta">🕐 C:\Radio\HoraCerta <span>›</span></div>
-      <div class="pc-node child2" data-pc="censura">🔴 C:\Radio\Censura <span>›</span></div>
-      <div class="pc-node child" data-pc="d">💾 Dados (D:) <span>›</span></div>
-      <div class="pc-node child" data-pc="user">👤 Usuário — Luis <span>›</span></div>
-      <div class="pc-node child2" data-pc="desktop">🖥️ Área de Trabalho <span>›</span></div>
-      <div class="pc-node child2" data-pc="downloads">⬇️ Downloads <span>›</span></div>
-      <div class="pc-node child2" data-pc="documents">📄 Documentos <span>›</span></div>
-      <div class="pc-node child2" data-pc="musicwin">🎶 Músicas (Windows) <span>›</span></div>
-    </div>
-    <div class="pc-files"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:12px;color:var(--green)" id="pcCurrentLabel">C:\Radio</b><span style="font-size:11px;color:var(--muted)" id="pcCount"></span></div><div id="pcFileList"></div></div>
+    <div class="pc-drivebar" id="pcDrives" aria-label="Unidades e lugares do computador"></div>
+    <div class="pc-path"><button class="btn" id="pcHomeBtn" style="min-height:34px;padding:6px 10px" onclick="pcGoHome()" title="Voltar para Este Computador">🏠</button><input id="pcPath" value="Este Computador" placeholder="Este Computador" readonly aria-label="Caminho atual do PC"><button class="btn" id="pcUpBtn" style="min-height:34px;padding:6px 10px" onclick="pcGoUp()" disabled>⬆ Subir</button><button class="btn" id="pcRefreshBtn" style="min-height:34px;padding:6px 10px" onclick="pcRefresh()" disabled title="Relê a pasta atual">↺</button></div>
+    <div style="padding:8px 8px 0"><button class="btn primary" style="width:100%" onclick="pcAddCurrentFolderToPlaylist(true)">➕ Adicionar pasta inteira à playlist (com subpastas)</button><div style="display:flex;gap:6px;margin-top:6px"><button class="btn" style="flex:1" onclick="connectRealFolder()">📂 Conectar outra pasta…</button><button class="btn" style="flex:1" onclick="document.getElementById('pcFilesInput').click()">🎵 Arquivos soltos…</button></div><p style="font-size:11px;color:var(--muted);line-height:1.5;margin:8px 2px 0">Na versão instalada com a ponte do Windows, as unidades e pastas abrem <b style="color:var(--text)">direto, sem seletor</b>. Na web, o navegador exige escolher a pasta uma única vez por segurança — depois disso a navegação por pastas, o botão direito e o “pasta inteira” funcionam aqui dentro, sem voltar ao seletor.</p></div>
+    <input type="file" id="pcFolderInput" webkitdirectory directory multiple hidden>
+    <input type="file" id="pcFilesInput" multiple accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac,.opus,.m3u" hidden>
+    <div class="pc-tree" id="pcTree"></div>
+    <div class="pc-files"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:var(--green)" id="pcCurrentLabel">Este Computador</b><span style="font-size:11px;color:var(--muted)" id="pcCount"></span></div><div id="pcFileList"></div></div>
   </div>
+  <div class="ctx-menu" id="pcCtxMenu" hidden role="menu" aria-label="Opções da pasta ou do arquivo"></div>
 
 </aside>
 
@@ -78,7 +67,8 @@
         <h3>▶ Player Principal — Deck A</h3>
         <div class="player-now"><div class="cover">🎵</div><div style="flex:1"><div style="font-size:11px;letter-spacing:.14em;color:var(--green);font-weight:800">TOCANDO AGORA</div><h2 id="nowTitle" style="margin:4px 0">Nenhum arquivo selecionado</h2><p id="nowMeta" style="margin:0;color:var(--muted);font-size:13px">—</p></div><div style="text-align:right"><b id="elapsed" style="font-family:monospace;font-size:20px;color:var(--green)">00:00</b><div style="color:var(--muted);font-size:12px">/ <span id="totalDur">00:00</span></div></div></div>
         <div class="progress"><div class="bar" id="progBar"></div></div>
-        <div class="controls"><button class="btn" onclick="prevTrack()">⏮ Anterior</button><button class="btn primary" id="playBtn" onclick="togglePlay()">▶ Tocar</button><button class="btn" onclick="nextTrack()">⏭ Próxima</button><button class="btn" onclick="stopPlay()">⏹ Stop</button><button class="btn" onclick="toast('Fade-out de 3s aplicado')">Fade</button><input type="range" id="vol" value="82" style="flex:1;min-width:120px;accent-color:#00ff88"><span id="volVal">82%</span></div>
+        <p id="selHint" style="font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5">👆 <b style="color:var(--text)">Selecione um áudio na playlist abaixo</b> — o player <b style="color:var(--text)">só toca a faixa selecionada</b>. Sem seleção, o botão Tocar fica bloqueado.</p>
+        <div class="controls"><button class="btn" onclick="prevTrack()">⏮ Anterior</button><button class="btn primary" id="playBtn" onclick="togglePlay()" disabled>▶ Tocar — selecione uma faixa</button><button class="btn" onclick="nextTrack()">⏭ Próxima</button><button class="btn" onclick="stopPlay()">⏹ Stop</button><button class="btn" onclick="toast('Fade-out de 3s aplicado')">Fade</button><input type="range" id="vol" value="82" style="flex:1;min-width:120px;accent-color:#00ff88"><span id="volVal">82%</span></div>
         <div class="led-wrap"><div class="led-head"><span>🔊 VU ESTÉREO — LEDs</span><span><span class="beat-dot" id="beatDot"></span> <span id="beatLabel" style="color:var(--green)">BATIDA 128 BPM</span> &nbsp; <span class="lg">● Verde</span> &nbsp;<span class="ly">● Amarelo</span> &nbsp;<span class="lr">● Vermelho</span></span></div>
         <div class="led-row"><span class="led-ch">L</span><div class="leds" id="ledsL"></div><span class="led-db" id="dbL">-∞ dB</span></div>
         <div class="led-row"><span class="led-ch">R</span><div class="leds" id="ledsR"></div><span class="led-db" id="dbR">-∞ dB</span></div>
@@ -104,7 +94,8 @@
     </div>
 
     <div class="card" style="margin-top:14px">
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center"><h3 style="margin:0">🎶 Playlist — Programação ao vivo</h3><div style="display:flex;gap:8px"><button class="btn" onclick="exportM3U()">💾 Salvar .M3U</button><button class="btn" onclick="shufflePlaylist()">🔀 Embaralhar</button><button class="btn" onclick="clearPlaylist()">Limpar</button></div></div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center"><h3 style="margin:0">🎶 Playlist — Programação ao vivo</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="playSelected()">▶ Tocar selecionada</button><button class="btn" onclick="exportM3U()">💾 Salvar .M3U</button><button class="btn" onclick="shufflePlaylist()">🔀 Embaralhar</button><button class="btn" onclick="clearPlaylist()">Limpar</button></div></div>
+      <p style="color:var(--muted);font-size:12px;line-height:1.55;margin:8px 0 4px">Clique numa faixa para <b style="color:var(--green)">selecionar</b> (fica verde) — <b style="color:var(--text)">só a faixa selecionada toca</b>. Clique duas vezes na faixa para selecionar e tocar. Adicionar arquivos ou pastas à playlist <b style="color:var(--text)">não toca nada sozinho</b>.</p>
       <div style="overflow:auto"><table><thead><tr><th>#</th><th>Horário</th><th>Título</th><th>Tipo</th><th>Duração</th><th>Status</th><th></th></tr></thead><tbody id="playlistBody"></tbody></table></div>
     </div>
 

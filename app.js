@@ -1,12 +1,13 @@
-
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function fmtTime(offsetMin){var d=new Date(Date.now()+offsetMin*60000);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
-var playing=false, progress=0, currentIdx=0, streaming=false, listenersInterval=null;
+var playing=false, progress=0, currentIdx=-1, selectedIdx=-1, streaming=false, listenersInterval=null;
 var playlist=[];
 var schedule=[];
 function toast(msg){var t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(function(){t.style.display='none'},2600)}
 function dragFile(e,name){e.dataTransfer.setData('text/plain',name)}
-function renderPlaylist(){document.getElementById('playlistBody').innerHTML=playlist.map(function(p,i){return '<tr style="'+(i===currentIdx?'background:#052e16':'')+'"><td>'+(i+1)+'</td><td>'+esc(p.time)+'</td><td><b>'+esc(p.t)+'</b></td><td><span class="badge '+p.cls+'">'+esc(p.type)+'</span></td><td>'+esc(p.dur)+'</td><td>'+(i===currentIdx?'<span style="color:var(--green)">● TOCANDO</span>':i<currentIdx?'Tocada':'Na fila')+'</td><td><button class="btn" style="padding:6px 10px;min-height:32px" onclick="playIndex('+i+')">▶</button></td></tr>'}).join('');updateNext()}
+function updatePlayBtnState(){var btn=document.getElementById('playBtn');if(!btn)return;var hasSel=selectedIdx>=0&&!!playlist[selectedIdx];btn.disabled=!hasSel&&!playing;btn.textContent=playing?'⏸ Pausar':(hasSel?'▶ Tocar selecionada':'▶ Tocar — selecione uma faixa');var hint=document.getElementById('selHint');if(hint)hint.innerHTML=hasSel?('✔ <b style="color:var(--green)">Selecionada: '+esc(playlist[selectedIdx].t)+'</b> — aperte <b style="color:var(--text)">▶ Tocar</b> para tocar só ela.'):'👆 <b style="color:var(--text)">Selecione um áudio na playlist abaixo</b> — o player <b style="color:var(--text)">só toca a faixa selecionada</b>. Sem seleção, o botão Tocar fica bloqueado.'}
+function selectPlaylistRow(i,quiet){if(i<0||i>=playlist.length)return;selectedIdx=i;if(!playing){document.getElementById('nowTitle').textContent=playlist[i].t;document.getElementById('nowMeta').textContent='Selecionada na playlist — aperte ▶ Tocar para tocar';document.getElementById('totalDur').textContent=playlist[i].dur}renderPlaylist();if(!quiet)toast('Selecionada: '+playlist[i].t+' — aperte ▶ Tocar')}
+function renderPlaylist(){var body=document.getElementById('playlistBody');if(!body)return;body.innerHTML=playlist.length?playlist.map(function(p,i){var isPlay=i===currentIdx&&playing;var isSel=i===selectedIdx;var st=isPlay?'<span style="color:var(--green)">● TOCANDO</span>':(isSel?'<span style="color:var(--green)">✔ SELECIONADA</span>':(currentIdx>=0&&i<currentIdx?'Tocada':'Na fila — clique p/ selecionar'));return '<tr class="pl-row'+(isSel?' selected':'')+(isPlay?' playing':'')+'" data-plrow="'+i+'" title="Clique para selecionar • clique duplo para tocar"><td>'+(i+1)+'</td><td>'+esc(p.time)+'</td><td><b>'+esc(p.t)+'</b></td><td><span class="badge '+p.cls+'">'+esc(p.type)+'</span></td><td>'+esc(p.dur)+'</td><td>'+st+'</td><td><button class="btn" style="padding:6px 10px;min-height:32px" data-plplay="'+i+'" title="Selecionar e tocar esta faixa">▶</button></td></tr>'}).join(''):'<tr><td colspan="7" style="color:var(--muted)">Playlist vazia — adicione arquivos ou uma pasta inteira pelo Explorador ao lado. Nada toca até você selecionar uma faixa aqui.</td></tr>';body.querySelectorAll('[data-plrow]').forEach(function(row){var i=parseInt(row.dataset.plrow,10);row.addEventListener('click',function(){selectPlaylistRow(i,true)});row.addEventListener('dblclick',function(){selectPlaylistRow(i,true);playSelected()})});body.querySelectorAll('[data-plplay]').forEach(function(b){b.addEventListener('click',function(ev){ev.stopPropagation();var i=parseInt(b.dataset.plplay,10);selectPlaylistRow(i,true);playSelected()})});updatePlayBtnState();updateNext()}
 function updateNext(){var c=playlist.find(function(p){return p.type==='Comercial'});var h=playlist.find(function(p){return p.t.toLowerCase().includes('hora certa')});var nb=document.getElementById('nextBreak');if(nb)nb.textContent=c?c.time:'—';var nh=document.getElementById('nextHora');if(nh)nh.textContent=h?h.time:'—'}
 function kindBadgeCls(kind){return kind==='A Voz do Brasil'?'b-voz':kind==='Link de streaming'?'b-str':kind==='Playlist'?'b-pl':'b-vin'}
 function renderSchedule(){document.getElementById('scheduleBody').innerHTML=schedule.map(function(s,i){return '<tr><td><b>'+esc(s.time)+'</b></td><td style="font-size:12px;color:var(--muted)">'+esc(s.days||'Todos os dias')+'</td><td><span class="badge '+(s.type==='Comercial'?'b-com':'b-vin')+'">'+esc(s.type)+'</span></td><td><b>'+esc(s.name)+'</b><div style="font-size:11px;color:var(--muted);margin-top:2px"><span class="badge '+kindBadgeCls(s.kind||'')+'">'+esc(s.kind||'Arquivo de áudio')+'</span> '+esc(s.detail||'')+'</div></td><td><button class="btn" style="padding:5px 9px;min-height:30px" onclick="schedule.splice('+i+',1);renderSchedule()">✕</button></td></tr>'}).join('');renderUpcoming()}
@@ -17,12 +18,14 @@ function renderUpcoming(){
   var nx=document.getElementById('upNext');if(nx)nx.textContent=items.length?('Próximo: '+items[0].time+' — '+items[0].name):'';
 }
 function addToPlaylist(name){playlist.push({t:name.replace('.mp3',''),type:name.toLowerCase().includes('comercial')?'Comercial':name.toLowerCase().includes('vinheta')||name.toLowerCase().includes('hora')?'Vinheta':'Música',cls:name.toLowerCase().includes('comercial')?'b-com':name.toLowerCase().includes('vinheta')?'b-vin':'b-mus',dur:'03:20',time:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})});renderPlaylist();toast('Adicionado à playlist: '+name)}
-function playIndex(i){currentIdx=i;document.getElementById('nowTitle').textContent=playlist[i].t;document.getElementById('totalDur').textContent=playlist[i].dur;progress=0;playing=true;document.getElementById('playBtn').textContent='⏸ Pausar';renderPlaylist()}
-function togglePlay(){playing=!playing;document.getElementById('playBtn').textContent=playing?'⏸ Pausar':'▶ Tocar'}
-function stopPlay(){playing=false;progress=0;document.getElementById('playBtn').textContent='▶ Tocar'}
-function nextTrack(){if(currentIdx<playlist.length-1)playIndex(currentIdx+1)} function prevTrack(){if(currentIdx>0)playIndex(currentIdx-1)}
-function shufflePlaylist(){playlist.sort(function(){return Math.random()-.5});renderPlaylist();toast('Playlist embaralhada')}
-function clearPlaylist(){playlist=[];renderPlaylist();toast('Playlist limpa — adicione arquivos das pastas ao lado')}
+function playIndex(i){if(i<0||i>=playlist.length){toast('Selecione um áudio na lista para tocar');return}selectedIdx=i;currentIdx=i;document.getElementById('nowTitle').textContent=playlist[i].t;document.getElementById('nowMeta').textContent='Tocando a faixa selecionada na playlist';document.getElementById('totalDur').textContent=playlist[i].dur;progress=0;playing=true;renderPlaylist()}
+function playSelected(){if(selectedIdx<0||!playlist[selectedIdx]){toast('Selecione um áudio na playlist primeiro — clique numa faixa para selecionar');return}if(currentIdx===selectedIdx&&playing){return}if(currentIdx===selectedIdx&&progress>0){playing=true;renderPlaylist();return}playIndex(selectedIdx)}
+function togglePlay(){if(playing){playing=false;renderPlaylist();return}playSelected()}
+function stopPlay(){playing=false;progress=0;document.getElementById('progBar').style.width='0%';renderPlaylist()}
+function nextTrack(){var base=currentIdx>=0?currentIdx:selectedIdx;if(base<0){toast('Selecione um áudio na lista para tocar');return}if(base>=playlist.length-1){toast('É a última faixa da lista');return}var wasPlaying=playing;selectPlaylistRow(base+1,true);if(wasPlaying)playSelected();else toast('Selecionada: '+playlist[selectedIdx].t)}
+function prevTrack(){var base=currentIdx>=0?currentIdx:selectedIdx;if(base<0){toast('Selecione um áudio na lista para tocar');return}if(base<=0){toast('É a primeira faixa da lista');return}var wasPlaying=playing;selectPlaylistRow(base-1,true);if(wasPlaying)playSelected();else toast('Selecionada: '+playlist[selectedIdx].t)}
+function shufflePlaylist(){var sel=selectedIdx>=0?playlist[selectedIdx]:null;playlist.sort(function(){return Math.random()-.5});selectedIdx=sel?playlist.indexOf(sel):-1;if(currentIdx>=0)currentIdx=selectedIdx;playing=false;progress=0;renderPlaylist();toast('Playlist embaralhada — selecione uma faixa para tocar')}
+function clearPlaylist(){playlist=[];selectedIdx=-1;currentIdx=-1;playing=false;progress=0;document.getElementById('nowTitle').textContent='Nenhum arquivo selecionado';document.getElementById('nowMeta').textContent='—';renderPlaylist();toast('Playlist limpa — adicione arquivos das pastas ao lado')}
 function exportM3U(){var content='#EXTM3U\n'+playlist.map(function(p){return '#EXTINF:-1,'+p.t+'\n'+p.t+'.mp3'}).join('\n');var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type:'audio/x-mpegurl'}));a.download='playlist-radio-luis-tadeu.m3u';a.click();toast('Playlist salva em .M3U — '+playlist.length+' faixas')}
 var KIND_LABELS={audio:'Arquivo de áudio',playlist:'Playlist',stream:'Link de streaming',random:'Arquivos aleatórios de uma pasta',horacerta:'Hora Certa',tempo:'Previsão do Tempo',voz:'A Voz do Brasil'};
 function kindChange(){var k=document.getElementById('agKind').value;document.querySelectorAll('.kind-panel').forEach(function(p){p.classList.remove('show')});var panel=document.getElementById('kp-'+k);if(panel)panel.classList.add('show')}
@@ -57,7 +60,7 @@ document.getElementById('citySel').addEventListener('change',loadWeather);
 document.getElementById('cityType').addEventListener('keydown',function(e){if(e.key==='Enter')searchWeatherCity()});
 // News: fixed-list cities use local summary; any other typed city fetches REAL headlines from Google News RSS
 function loadNews(){var city=document.getElementById('newsCity').value;document.getElementById('newsCityType').value=city;searchNewsCity()}
-function stripHtmlNews(s){var d=document.createElement('div');d.innerHTML=String(s||'');return (d.textContent||'').replace(/\s+/g,' ').trim()}
+function stripHtmlNews(s){/* Texto de feed externo: NUNCA usar innerHTML (executaria marcação de terceiros). DOMParser cria um documento inerte — nada carrega nem executa — e lemos só o textContent. */var doc=new DOMParser().parseFromString(String(s||''),'text/html');var txt=(doc&&doc.body)?(doc.body.textContent||''):String(s||'').replace(/<[^>]*>/g,' ');return txt.replace(/\s+/g,' ').trim()}
 function fmtNewsDate(s){if(!s)return '';var d=new Date(s);if(isNaN(d))return String(s).slice(0,25);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
 function renderRealNews(city,items){
   document.getElementById('newsGrid').innerHTML=items.map(function(n){
@@ -196,56 +199,345 @@ setInterval(function(){
   ledL.forEach(function(el,i){el.className='led'+(i<vuL?' '+ledZone(i):'')});
   ledR.forEach(function(el,i){el.className='led'+(i<vuR?' '+ledZone(i):'')});
   var dL=document.getElementById('dbL'),dR=document.getElementById('dbR');if(dL)dL.textContent=dbText(vuL);if(dR)dR.textContent=dbText(vuR);
-  if(playing){progress+=0.35;if(progress>=100){nextTrack();progress=0}document.getElementById('progBar').style.width=progress+'%';var s=Math.floor(progress/100*222);document.getElementById('elapsed').textContent='0'+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+  if(playing){progress+=0.35;if(progress>=100){if(currentIdx>=0&&currentIdx<playlist.length-1){nextTrack()}else{stopPlay()}progress=0}document.getElementById('progBar').style.width=progress+'%';var s=Math.floor(progress/100*222);document.getElementById('elapsed').textContent='0'+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 },110);
-/* ===== PC Explorer — real folders window ===== */
-var pcData={
- pc:{label:'Este Computador',files:['Disco Local (C:)','Dados (D:)','Rede — Estúdio']},
- c:{label:'Disco Local (C:)',files:['Radio','Program Files','Users','Windows']},
- radio:{label:'C:\\Radio',files:['pasta Musicas','pasta Vinhetas','pasta Comerciais','pasta Censura']},
- musicas:{label:'C:\\Radio\\Musicas',files:[]},
- vinhetas:{label:'C:\\Radio\\Vinhetas',files:[]},
- comerciais:{label:'C:\\Radio\\Comerciais',files:[]},
- horacerta:{label:'C:\\Radio\\HoraCerta',files:[]},
- censura:{label:'C:\\Radio\\Censura',files:[]},
- d:{label:'Dados (D:)',files:['Backup Radio','Comerciais 2026','Musicas Backup']},
- user:{label:'Usuário — Luis',files:['Área de Trabalho','Downloads','Documentos','Músicas']},
- desktop:{label:'Área de Trabalho',files:[]},
- downloads:{label:'Downloads',files:[]},
- documents:{label:'Documentos',files:[]},
- musicwin:{label:'Músicas (Windows)',files:[]}
-};
-function selectPcFolder(key){
-  var d=pcData[key]||pcData.radio;
-  document.querySelectorAll('.pc-node').forEach(function(n){n.classList.toggle('active',n.dataset.pc===key)});
-  document.getElementById('pcPath').value=d.label.indexOf('C:')===0||d.label.indexOf('Dados')===0?d.label.replace('Disco Local (C:)','C:'):d.label;
-  document.getElementById('pcCurrentLabel').textContent=d.label;
-  document.getElementById('pcCount').textContent=d.files.length+' itens';
-  document.getElementById('pcFileList').innerHTML=d.files.length?d.files.map(function(f){
-    var isFolder=f.indexOf('pasta ')===0||!/\.(mp3|docx|pdf|xlsx|lnk)$/i.test(f);
-    var clean=f.replace(/^pasta /,'');
-    if(isFolder&&!/\.mp3/i.test(f))return '<div class="file"><span>📁 '+esc(clean)+'</span><span style="color:var(--muted)">pasta</span></div>';
-    return '<div class="file" data-pcfile="'+esc(f)+'"><span>🎵 '+esc(f)+'</span><span style="color:var(--green)">＋ arrastar / clique</span></div>';
-  }).join(''):'<p style="color:var(--muted);font-size:12px;margin:8px 2px 2px">Nenhum arquivo nesta pasta. Conecte uma pasta real do PC para listar os seus arquivos.</p>';
-  document.querySelectorAll('[data-pcfile]').forEach(function(el){el.setAttribute('draggable','true');el.addEventListener('dragstart',function(e){dragFile(e,el.dataset.pcfile)});el.addEventListener('click',function(){addToPlaylist(el.dataset.pcfile)})});
+/* ===== PC Explorer — somente pastas REAIS do aparelho =====
+   Sem nenhuma pasta simulada: a lista começa vazia e só mostra o que o
+   usuário escolher no seletor do sistema, com navegação de verdade pelas
+   subpastas. Ao conectar, tenta nesta ordem:
+   1) Ponte nativa do Electron (window.radioAPI, exposta pelo preload) —
+      diálogo real do Windows via processo principal (main.js);
+   2) showDirectoryPicker — Chrome/Edge na versão web;
+   3) <input type="file" webkitdirectory> — seletor universal que funciona
+      hoje dentro do Electron instalado, no Firefox, Safari e no celular. */
+var pcMode='home';             /* 'home' | 'bridge' | 'handle' | 'input' — abre direto em Este Computador */
+var pcHandleStack=[];          /* modo handle: [{name,handle}] */
+var pcBridgeStack=[];          /* modo bridge: [caminho,...] */
+var pcNodeStack=[];            /* modo input: nós da árvore dos arquivos escolhidos */
+var pcEntries=[];              /* entradas da pasta atual */
+var pcDrivesCache=null;        /* unidades reais lidas pela ponte (Electron) */
+var PC_AUDIO_EXT=/\.(mp3|wav|ogg|oga|m4a|flac|aac|opus|wma|m3u)$/i;
+function pcIsAudio(name){return PC_AUDIO_EXT.test(name||'')}
+function pcSortEntries(a,b){if(a.kind!==b.kind)return a.kind==='dir'?-1:1;return a.name.localeCompare(b.name,'pt-BR')}
+function pcDepth(){return pcMode==='handle'?pcHandleStack.length:pcMode==='bridge'?pcBridgeStack.length:pcMode==='input'?pcNodeStack.length:0}
+function pcPathLabel(){
+  if(pcMode==='handle')return pcHandleStack.map(function(s){return s.name}).join(' \\ ');
+  if(pcMode==='bridge')return pcBridgeStack[pcBridgeStack.length-1]||'Este Computador';
+  if(pcMode==='input')return pcNodeStack.map(function(s){return s.name}).join(' \\ ');
+  return 'Este Computador';
 }
-document.querySelectorAll('.pc-node').forEach(function(n){n.addEventListener('click',function(){selectPcFolder(n.dataset.pc)})});
+/* Este Computador: SÓ lista o que foi lido de verdade — as unidades que a
+   ponte do Windows enumerou. Sem ponte, nenhuma pasta é presumida/inventada:
+   a vista mostra o estado honesto de “nenhuma pasta lida ainda”. */
+function pcHomeEntries(){
+  var out=[];
+  if(pcDrivesCache&&pcDrivesCache.length)pcDrivesCache.forEach(function(d){out.push({name:d.name||d.path,kind:'dir',path:d.path||d.name,open:function(){pcOpenBridgePath(d.path||d.name)},collect:function(rec){return pcCollectBridgePath(d.path||d.name,rec,[])}})});
+  return out;
+}
+function pcRenderDrives(){
+  var bar=document.getElementById('pcDrives');if(!bar)return;
+  var items=[{label:'🏠 Este Computador',fn:'pcGoHome()',on:pcMode==='home'}];
+  if(pcDrivesCache&&pcDrivesCache.length)pcDrivesCache.forEach(function(d){items.push({label:'💽 '+esc(d.name||d.path),fn:'pcOpenBridgePath(\''+String(d.path||d.name).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')',on:false})});
+  items.push({label:'📂 Conectar pasta…',fn:'connectRealFolder()',on:false});
+  bar.innerHTML=items.map(function(it){return '<button type="button" class="pc-drive'+(it.on?' on':'')+'" onclick="'+it.fn+'">'+it.label+'</button>'}).join('');
+}
+function pcRender(){
+  var tree=document.getElementById('pcTree'),list=document.getElementById('pcFileList'),
+      label=document.getElementById('pcCurrentLabel'),count=document.getElementById('pcCount'),
+      pathEl=document.getElementById('pcPath'),up=document.getElementById('pcUpBtn'),rf=document.getElementById('pcRefreshBtn');
+  pcRenderDrives();
+  if(pcMode==='home'){
+    if(up)up.disabled=true;
+    if(rf)rf.disabled=false;
+    if(pathEl)pathEl.value='Este Computador';
+    var home=pcHomeEntries();
+    if(home.length){
+      /* Unidades REALMENTE enumeradas pela ponte do Windows */
+      if(label)label.textContent='Este Computador — unidades lidas do PC';
+      if(count)count.textContent=home.length+' unidade(s) real(is) — clique para navegar';
+      if(tree){tree.innerHTML=home.map(function(e,i){return '<div class="pc-node" data-pchome="'+i+'"><span>💽 '+esc(e.name)+'</span><span style="display:flex;gap:6px;align-items:center"><button type="button" class="pc-mini-btn" data-pchomeadd="'+i+'" title="Adicionar esta unidade/pasta inteira à playlist">➕ Pasta</button><span>›</span></span></div>'}).join('')+'<p style="color:var(--muted);font-size:11px;line-height:1.5;margin:8px 2px 0">Estas unidades foram lidas agora do seu PC pela ponte do Windows. Clique para navegar pelas pastas; botão direito abre as opções, inclusive adicionar a pasta inteira à playlist.</p>';
+      tree.querySelectorAll('[data-pchome]').forEach(function(el){el.addEventListener('click',function(){var e=home[parseInt(el.dataset.pchome,10)];if(e&&e.open)e.open()});el.addEventListener('contextmenu',function(ev){ev.preventDefault();pcShowFolderMenu(ev.clientX,ev.clientY,home[parseInt(el.dataset.pchome,10)])})});
+      tree.querySelectorAll('[data-pchomeadd]').forEach(function(b){b.addEventListener('click',function(ev){ev.stopPropagation();pcAddFolderEntryToPlaylist(home[parseInt(b.dataset.pchomeadd,10)],true)})});}
+      if(list)list.innerHTML='<p style="color:var(--muted);font-size:12px;margin:8px 2px 2px">Clique numa unidade acima para ver as pastas e arquivos reais dela aqui.</p>';
+    }else{
+      /* Estado honesto: nada foi lido ainda — nenhuma pasta presumida é listada */
+      if(label)label.textContent='Este Computador — nenhuma pasta lida ainda';
+      if(count)count.textContent='';
+      if(tree)tree.innerHTML='<p style="color:var(--muted);font-size:12px;line-height:1.6;margin:4px 2px">Nenhuma pasta lida ainda neste aparelho.<br><br>• Na <b style="color:var(--text)">versão instalada com a ponte do Windows</b>, as unidades reais do PC aparecem aqui direto, sem seletor, e você navega por elas nesta seção.<br>• <b style="color:var(--text)">Nesta versão web</b>, o navegador não deixa ler o disco sozinho: toque em <b style="color:var(--text)">📂 Conectar pasta…</b> e escolha a pasta uma única vez — só as pastas e arquivos que existem de verdade nela aparecem aqui, com navegação, botão direito e “pasta inteira na playlist”.</p><button class="btn primary" style="width:100%;margin-top:6px" onclick="connectRealFolder()">📂 Conectar pasta para navegar</button>';
+      if(list)list.innerHTML='<p style="color:var(--muted);font-size:12px;margin:8px 2px 2px">Nenhum arquivo para mostrar — conecte uma pasta acima.</p>';
+    }
+    return;
+  }
+  if(up)up.disabled=!(pcMode&&pcDepth()>1);
+  if(rf)rf.disabled=!pcMode;
+  var dirs=pcEntries.filter(function(e){return e.kind==='dir'});
+  var files=pcEntries.filter(function(e){return e.kind!=='dir'});
+  if(pathEl)pathEl.value=pcPathLabel();
+  if(label)label.textContent=pcPathLabel();
+  if(count)count.textContent=dirs.length+' pasta(s) • '+files.length+' arquivo(s)';
+  if(tree){
+    var h='';
+    if(pcDepth()>1)h+='<div class="pc-node" id="pcUpNode"><span>⬆ .. (voltar)</span><span>›</span></div>';
+    h+='<div class="pc-node" id="pcHomeNode"><span>🏠 Este Computador</span><span>›</span></div>';
+    h+=dirs.length?dirs.map(function(e,i){return '<div class="pc-node child" data-pcdir="'+i+'"><span>📁 '+esc(e.name)+'</span><span style="display:flex;gap:6px;align-items:center"><button type="button" class="pc-mini-btn" data-pcadddir="'+i+'" title="Adicionar esta pasta inteira à playlist">➕ Pasta</button><span>›</span></span></div>'}).join(''):'<p style="color:var(--muted);font-size:12px;margin:4px 2px">Sem subpastas aqui.</p>';
+    tree.innerHTML=h;
+    var un=document.getElementById('pcUpNode');if(un)un.addEventListener('click',pcGoUp);
+    var hn=document.getElementById('pcHomeNode');if(hn)hn.addEventListener('click',pcGoHome);
+    tree.querySelectorAll('[data-pcdir]').forEach(function(el){el.addEventListener('click',function(){var e=dirs[parseInt(el.dataset.pcdir,10)];if(e&&e.open)e.open()});el.addEventListener('contextmenu',function(ev){ev.preventDefault();pcShowFolderMenu(ev.clientX,ev.clientY,dirs[parseInt(el.dataset.pcdir,10)])})});
+    tree.querySelectorAll('[data-pcadddir]').forEach(function(b){b.addEventListener('click',function(ev){ev.stopPropagation();pcAddFolderEntryToPlaylist(dirs[parseInt(b.dataset.pcadddir,10)],true)})});
+    tree.oncontextmenu=function(ev){if(ev.target===tree){ev.preventDefault();pcShowCurrentFolderMenu(ev.clientX,ev.clientY)}};
+  }
+  if(list){
+    list.innerHTML=files.length?files.map(function(e,i){
+      var audio=pcIsAudio(e.name);
+      return '<div class="file" data-pcfile="'+i+'"'+(audio?' draggable="true"':'')+'><span>'+(audio?'🎵 ':'📄 ')+esc(e.name)+'</span><span style="color:'+(audio?'var(--green)':'var(--muted)')+'">'+(audio?'＋ clique p/ playlist • botão direito p/ opções':'arquivo')+'</span></div>';
+    }).join(''):'<p style="color:var(--muted);font-size:12px;margin:8px 2px 2px">Nenhum arquivo nesta pasta. Use <b style="color:var(--text)">➕ Adicionar pasta inteira</b> ou entre numa subpasta.</p>';
+    list.querySelectorAll('[data-pcfile]').forEach(function(el){
+      var e=files[parseInt(el.dataset.pcfile,10)];if(!e)return;
+      el.addEventListener('dragstart',function(ev){dragFile(ev,e.name)});
+      el.addEventListener('click',function(){if(pcIsAudio(e.name)){if(e.add)e.add();else addToPlaylist(e.name)}else toast('Este arquivo não é áudio: '+e.name)});
+      el.addEventListener('contextmenu',function(ev){ev.preventDefault();pcShowFileMenu(ev.clientX,ev.clientY,e)});
+    });
+  }
+}
+/* ===== Menu de botão direito (contexto) do Explorador ===== */
+function pcHideCtxMenu(){var m=document.getElementById('pcCtxMenu');if(m)m.hidden=true}
+function pcShowCtxMenu(x,y,title,items){
+  var m=document.getElementById('pcCtxMenu');if(!m)return;
+  m.innerHTML='<div class="ctx-title">'+esc(title)+'</div>'+items.map(function(it,i){return '<button type="button" role="menuitem" data-ctx="'+i+'">'+esc(it.label)+'</button>'}).join('');
+  m.hidden=false;
+  var w=Math.min(300,window.innerWidth*0.86),h=60+items.length*40;
+  m.style.left=Math.max(6,Math.min(x,window.innerWidth-w-8))+'px';
+  m.style.top=Math.max(6,Math.min(y,window.innerHeight-h-8))+'px';
+  m.querySelectorAll('[data-ctx]').forEach(function(b){b.addEventListener('click',function(){var it=items[parseInt(b.dataset.ctx,10)];pcHideCtxMenu();if(it&&it.fn)it.fn()})});
+}
+function pcShowFolderMenu(x,y,e){
+  if(!e)return;
+  pcShowCtxMenu(x,y,'📁 '+e.name,[
+    {label:'📂 Abrir pasta',fn:function(){if(e.open)e.open()}},
+    {label:'➕ Adicionar pasta inteira à playlist (com subpastas)',fn:function(){pcAddFolderEntryToPlaylist(e,true)}},
+    {label:'➕ Adicionar só os áudios desta pasta (sem subpastas)',fn:function(){pcAddFolderEntryToPlaylist(e,false)}},
+    {label:'🏠 Voltar para Este Computador',fn:function(){pcGoHome()}}
+  ]);
+}
+function pcShowFileMenu(x,y,e){
+  if(!e)return;var audio=pcIsAudio(e.name);
+  var items=[];
+  if(audio){
+    items.push({label:'➕ Adicionar à playlist',fn:function(){if(e.add)e.add();else addToPlaylist(e.name)}});
+    items.push({label:'✔ Adicionar e selecionar na playlist (sem tocar ainda)',fn:async function(){var before=playlist.length;if(e.add)await e.add();else addToPlaylist(e.name);if(playlist.length>before)selectPlaylistRow(playlist.length-1,true);toast('Selecionada na playlist — aperte ▶ Tocar quando quiser')}});
+  }else items.push({label:'ℹ️ Este arquivo não é áudio',fn:function(){toast('Este arquivo não é áudio: '+e.name)}});
+  items.push({label:'➕ Adicionar pasta atual inteira à playlist',fn:function(){pcAddCurrentFolderToPlaylist(true)}});
+  pcShowCtxMenu(x,y,(audio?'🎵 ':'📄 ')+e.name,items);
+}
+function pcShowCurrentFolderMenu(x,y){
+  pcShowCtxMenu(x,y,'📁 '+pcPathLabel(),[
+    {label:'➕ Adicionar pasta inteira à playlist (com subpastas)',fn:function(){pcAddCurrentFolderToPlaylist(true)}},
+    {label:'➕ Adicionar só os áudios desta pasta (sem subpastas)',fn:function(){pcAddCurrentFolderToPlaylist(false)}},
+    {label:'⬆ Subir uma pasta',fn:function(){pcGoUp()}},
+    {label:'🏠 Este Computador',fn:function(){pcGoHome()}},
+    {label:'↺ Atualizar pasta',fn:function(){pcRefresh()}}
+  ]);
+}
+document.addEventListener('click',function(ev){var m=document.getElementById('pcCtxMenu');if(m&&!m.hidden&&!m.contains(ev.target))pcHideCtxMenu()});
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape')pcHideCtxMenu()});
+window.addEventListener('scroll',function(){pcHideCtxMenu()},true);
+/* ===== Adicionar PASTA INTEIRA à playlist ===== */
+async function pcCollectHandleDir(handle,recursive,out){
+  try{for await(var h of handle.values()){if(h.kind==='file'){if(pcIsAudio(h.name))out.push({name:h.name,handle:h})}else if(h.kind==='directory'&&recursive){await pcCollectHandleDir(h,true,out)}}}catch(e){}
+  return out;
+}
+function pcCollectInputNode(node,recursive,out){
+  (node.files||[]).forEach(function(f){if(pcIsAudio(f.name))out.push({name:f.name,file:f})});
+  if(recursive)Object.keys(node.dirs||{}).forEach(function(k){pcCollectInputNode(node.dirs[k],true,out)});
+  return out;
+}
+async function pcCollectBridgePath(path,recursive,out,depth){
+  depth=depth||0;if(depth>6||out.length>=800)return out;
+  try{var items=await window.radioAPI.listDir(path);for(var i=0;i<(items||[]).length;i++){var it=items[i];var p=it.path||(String(path).replace(/[\\/]+$/,'')+'\\'+it.name);if(it.kind==='dir'||it.isDirectory){if(recursive)await pcCollectBridgePath(p,true,out,depth+1)}else if(pcIsAudio(it.name))out.push({name:it.name})}}catch(e){}
+  return out;
+}
+async function pcCollectEntry(e,recursive){
+  if(!e)return [];
+  if(e.collect)return e.collect(recursive);
+  if(e.open&&pcMode==='home'){toast('Abra a pasta primeiro para adicionar os arquivos dela');return []}
+  return [];
+}
+async function pcAddCollected(collected,label){
+  var n=0;
+  for(var i=0;i<collected.length;i++){
+    var c=collected[i];
+    try{
+      if(c.file)pcAddRealFile(c.name,c.file);
+      else if(c.handle){var f=await c.handle.getFile();pcAddRealFile(c.name,f)}
+      else addToPlaylist(c.name);
+      n++;
+    }catch(e){addToPlaylist(c.name);n++}
+  }
+  if(n)toast('Pasta adicionada: '+n+' áudio(s) de '+label+' — selecione uma faixa na playlist para tocar');
+  else toast('Nenhum áudio encontrado em '+label);
+  return n;
+}
+async function pcAddFolderEntryToPlaylist(e,recursive){
+  if(!e)return;
+  if(pcMode==='home'&&!e.collect){toast('Abra “'+e.name+'” primeiro — depois use “Pasta inteira” ou o botão direito');if(e.open)e.open();return}
+  toast('Lendo a pasta “'+e.name+'”…');
+  var collected=await pcCollectEntry(e,recursive);
+  pcAddCollected(collected,'“'+e.name+'”');
+}
+async function pcAddCurrentFolderToPlaylist(recursive){
+  if(pcMode==='home'||!pcMode){toast('Abra uma unidade ou pasta primeiro — depois adicione a pasta inteira');return}
+  var collected=[];
+  if(pcMode==='handle'){var cur=pcHandleStack[pcHandleStack.length-1];if(cur)collected=await pcCollectHandleDir(cur.handle,recursive,[])}
+  else if(pcMode==='input'){var node=pcNodeStack[pcNodeStack.length-1];if(node)collected=pcCollectInputNode(node,recursive,[])}
+  else if(pcMode==='bridge'){var p=pcBridgeStack[pcBridgeStack.length-1];if(p)collected=await pcCollectBridgePath(p,recursive,[])}
+  else{pcEntries.filter(function(e){return e.kind!=='dir'&&pcIsAudio(e.name)}).forEach(function(e){collected.push({name:e.name})})}
+  /* No modo bridge/handle/input o collect já cobre a pasta atual; nos demais, usa os arquivos visíveis */
+  if(!collected.length&&pcMode!=='bridge')pcEntries.filter(function(e){return e.kind!=='dir'&&pcIsAudio(e.name)}).forEach(function(e){collected.push({name:e.name,file:e.file||null,handle:e.handle||null})});
+  pcAddCollected(collected,'“'+pcPathLabel()+'”');
+}
+function pcGoHome(){pcMode='home';pcEntries=[];pcHideCtxMenu();pcRender()}
+async function pcOpenBridgePath(p){
+  if(!p)return;
+  if(window.radioAPI&&typeof window.radioAPI.listDir==='function'){pcMode='bridge';pcBridgeStack=[p];await pcOpenBridgeDir();return}
+  toast('A ponte do Windows não está ativa nesta versão — escolha a pasta uma vez no seletor');
+  connectRealFolder();
+}
+function pcTryOpenPath(p,label){
+  if(window.radioAPI&&typeof window.radioAPI.listDir==='function'){pcOpenBridgePath(p);return}
+  toast((label||p)+': na web o navegador pede a pasta uma vez por segurança — escolha-a no seletor e depois navegue aqui dentro');
+  connectRealFolder();
+}
+async function pcTryOpenSpecial(key,label){
+  if(window.radioAPI){
+    try{
+      if(typeof window.radioAPI.openSpecialFolder==='function'){var r=await window.radioAPI.openSpecialFolder(key);var p=(typeof r==='string')?r:(r&&(r.path||r.root));if(p){pcOpenBridgePath(p);return}}
+      if(typeof window.radioAPI.getSpecialFolder==='function'){var p2=await window.radioAPI.getSpecialFolder(key);if(p2){pcOpenBridgePath(typeof p2==='string'?p2:(p2.path||p2));return}}
+      if(typeof window.radioAPI.listDir==='function'&&window.radioAPI.homePath){pcOpenBridgePath(window.radioAPI.homePath+'\\'+key);return}
+    }catch(e){}
+  }
+  pcTryOpenPath(key,label);
+}
+async function pcInitDirect(){
+  /* Direto, sem botão “Conectar”: com a ponte do Electron, lê as unidades reais já na abertura */
+  if(window.radioAPI){
+    try{
+      if(typeof window.radioAPI.listDrives==='function'){var d=await window.radioAPI.listDrives();if(d&&d.length){pcDrivesCache=d;pcRender();return}}
+      if(typeof window.radioAPI.getDrives==='function'){var d2=await window.radioAPI.getDrives();if(d2&&d2.length){pcDrivesCache=d2;pcRender();return}}
+      if(typeof window.radioAPI.listDir==='function'){var items=await window.radioAPI.listDir('C:\\');if(items){pcMode='bridge';pcBridgeStack=['C:\\'];var entries=(items||[]).map(pcBridgeMapItem('C:\\'));entries.sort(pcSortEntries);pcEntries=entries;pcRender();return}}
+    }catch(e){}
+  }
+  pcRender();
+}
+function pcBridgeMapItem(base){
+  return function(it){
+    var p=it.path||(String(base).replace(/[\\/]+$/,'')+'\\'+it.name);
+    if(it.kind==='dir'||it.isDirectory)return {name:it.name,kind:'dir',path:p,open:function(){pcBridgeStack.push(p);pcOpenBridgeDir()},collect:function(rec){return pcCollectBridgePath(p,rec,[])}};
+    return {name:it.name,kind:'file',path:p,add:function(){addToPlaylist(it.name)}};
+  };
+}
+function pcAddRealFile(name,file){
+  addToPlaylist(name);
+  if(!file)return;
+  try{
+    var url=URL.createObjectURL(file);var a=new Audio();a.preload='metadata';
+    a.onloadedmetadata=function(){var d=a.duration;if(isFinite(d)&&d>0){var mm=Math.floor(d/60),ss=Math.floor(d%60);for(var i=playlist.length-1;i>=0;i--){if(playlist[i].t===name.replace('.mp3','')){playlist[i].dur=(mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss;renderPlaylist();break}}}URL.revokeObjectURL(url)};
+    a.onerror=function(){URL.revokeObjectURL(url)};
+    a.src=url;
+  }catch(e){}
+}
+/* --- Modo handle (showDirectoryPicker — web Chrome/Edge) --- */
+async function pcOpenHandleDir(){
+  var cur=pcHandleStack[pcHandleStack.length-1];if(!cur)return;
+  var entries=[];
+  try{
+    for await (var h of cur.handle.values()){
+      (function(h){
+        if(h.kind==='directory')entries.push({name:h.name,kind:'dir',handle:h,open:function(){pcHandleStack.push({name:h.name,handle:h});pcOpenHandleDir()},collect:function(rec){return pcCollectHandleDir(h,rec,[])}});
+        else entries.push({name:h.name,kind:'file',handle:h,add:async function(){try{var f=await h.getFile();pcAddRealFile(h.name,f)}catch(e){addToPlaylist(h.name)}}});
+      })(h);
+    }
+  }catch(e){toast('Não consegui ler esta pasta: '+((e&&e.message)||e))}
+  entries.sort(pcSortEntries);pcEntries=entries;pcRender();
+}
+/* --- Modo input (webkitdirectory — Electron instalado, Firefox, Safari, celular) --- */
+function pcBuildTree(fileList){
+  var root={name:'',dirs:{},files:[]};
+  Array.prototype.forEach.call(fileList,function(f){
+    var rel=(f.webkitRelativePath||f.name).split('/');
+    if(!root.name)root.name=rel[0]||'Pasta escolhida';
+    var node=root;
+    for(var i=1;i<rel.length-1;i++){if(!node.dirs[rel[i]])node.dirs[rel[i]]={name:rel[i],dirs:{},files:[]};node=node.dirs[rel[i]]}
+    node.files.push(f);
+  });
+  return root;
+}
+function pcOpenInputNode(){
+  var node=pcNodeStack[pcNodeStack.length-1];if(!node)return;
+  var entries=[];
+  Object.keys(node.dirs).forEach(function(k){var sub=node.dirs[k];entries.push({name:sub.name,kind:'dir',node:sub,open:function(){pcNodeStack.push(sub);pcOpenInputNode()},collect:function(rec){return Promise.resolve(pcCollectInputNode(sub,rec,[]))}})});
+  node.files.forEach(function(f){entries.push({name:f.name,kind:'file',file:f,add:function(){pcAddRealFile(f.name,f)}})});
+  entries.sort(pcSortEntries);pcEntries=entries;pcRender();
+}
+/* --- Modo bridge (Electron com preload: diálogo nativo + leitura real do disco) --- */
+async function pcOpenBridgeDir(){
+  var p=pcBridgeStack[pcBridgeStack.length-1];if(!p)return;
+  try{
+    var items=await window.radioAPI.listDir(p);
+    var entries=(items||[]).map(pcBridgeMapItem(p));
+    entries.sort(pcSortEntries);pcEntries=entries;pcRender();
+  }catch(e){toast('Não consegui ler a pasta: '+((e&&e.message)||e))}
+}
+function pcGoUp(){
+  if(pcMode==='handle'&&pcHandleStack.length>1){pcHandleStack.pop();pcOpenHandleDir()}
+  else if(pcMode==='bridge'&&pcBridgeStack.length>1){pcBridgeStack.pop();pcOpenBridgeDir()}
+  else if(pcMode==='input'&&pcNodeStack.length>1){pcNodeStack.pop();pcOpenInputNode()}
+  else if(pcMode!=='home'){pcGoHome()}
+}
+function pcRefresh(){
+  if(pcMode==='handle')pcOpenHandleDir();
+  else if(pcMode==='bridge')pcOpenBridgeDir();
+  else if(pcMode==='input')pcOpenInputNode();
+  else pcInitDirect();
+}
 async function connectRealFolder(){
+  /* 1) Electron instalado com ponte nativa (preload) — diálogo real do Windows */
+  if(window.radioAPI&&typeof window.radioAPI.selectFolder==='function'){
+    try{
+      var sel=await window.radioAPI.selectFolder();
+      if(!sel)return; /* usuário cancelou o diálogo */
+      var rootPath=(typeof sel==='string')?sel:(sel.path||sel.root||'');
+      if(rootPath){pcMode='bridge';pcBridgeStack=[rootPath];await pcOpenBridgeDir();toast('Pasta real conectada: '+rootPath);return}
+    }catch(e){/* ponte falhou — tenta os seletores abaixo */}
+  }
+  /* 2) Chrome/Edge na web */
   if(window.showDirectoryPicker){
     try{
       var handle=await window.showDirectoryPicker();
-      var names=[]; for await (var entry of handle.values()){names.push((entry.kind==='directory'?'📁 ':'🎵 ')+entry.name)}
-      if(!names.length)names=['(pasta vazia)'];
-      document.getElementById('pcPath').value=handle.name;
-      document.getElementById('pcCurrentLabel').textContent='Pasta real: '+handle.name;
-      document.getElementById('pcCount').textContent=names.length+' itens reais';
-      document.getElementById('pcFileList').innerHTML=names.slice(0,40).map(function(f){var clean=f.replace(/^[📁🎵] /,'');var isDir=f.indexOf('📁')===0;return isDir?'<div class="file"><span>📁 '+esc(clean)+'</span><span>pasta real</span></div>':'<div class="file" data-pcfile="'+esc(clean)+'"><span>🎵 '+esc(clean)+'</span><span style="color:var(--green)">＋</span></div>'}).join('');
-      document.querySelectorAll('[data-pcfile]').forEach(function(el){el.addEventListener('click',function(){addToPlaylist(el.dataset.pcfile)})});
-      toast('Pasta real conectada: '+handle.name); return;
-    }catch(e){ if(e&&e.name==='AbortError')return; }
+      pcMode='handle';pcHandleStack=[{name:handle.name,handle:handle}];
+      await pcOpenHandleDir();
+      toast('Pasta real conectada: '+handle.name);return;
+    }catch(e){if(e&&e.name==='AbortError')return;/* outro erro (ex.: Electron/iframe bloqueia) — cai pro seletor universal */}
   }
-  toast('Seletor de pasta real não liberado neste navegador — use a árvore C:\\Radio ao lado');
+  /* 3) Seletor universal de pasta — funciona no Electron instalado e em qualquer navegador */
+  var inp=document.getElementById('pcFolderInput');
+  if(inp){inp.value='';inp.click()}
+  else toast('Este aparelho não liberou nenhum seletor de pasta');
 }
+var pcFolderInputEl=document.getElementById('pcFolderInput');
+if(pcFolderInputEl)pcFolderInputEl.addEventListener('change',function(){
+  var files=pcFolderInputEl.files;if(!files||!files.length)return;
+  pcMode='input';pcNodeStack=[pcBuildTree(files)];pcOpenInputNode();
+  toast('Pasta real conectada: '+pcNodeStack[0].name+' — '+files.length+' arquivo(s) encontrados');
+});
+var pcFilesInputEl=document.getElementById('pcFilesInput');
+if(pcFilesInputEl)pcFilesInputEl.addEventListener('change',function(){
+  var files=pcFilesInputEl.files;if(!files||!files.length)return;
+  var n=0;Array.prototype.forEach.call(files,function(f){if(pcIsAudio(f.name)){pcAddRealFile(f.name,f);n++}});
+  toast(n?(n+' arquivo(s) adicionados à playlist'):'Nenhum arquivo de áudio entre os escolhidos');
+});
+pcInitDirect();
+
 /* ===== Gravador / Logger — Censura REC ===== */
 var recActive=false,recSegStart=null,recSegEnd=null,recElapsed=0,recTickInt=null,recFiles=[],censuraDirHandle=null;
 function pad2(n){return String(n).padStart(2,'0')}
@@ -259,7 +551,6 @@ function renderRecFiles(){
     var url=URL.createObjectURL(blob);
     return '<tr><td><b>'+esc(f.name)+'</b><div style="font-size:11px;color:var(--muted)">'+esc(f.folder)+'</div></td><td>'+esc(f.dur)+'</td><td>'+esc(f.size)+'</td><td>MP3 64 kbps</td><td><a class="btn" style="padding:6px 10px;min-height:32px;text-decoration:none;display:inline-block" href="'+url+'" download="'+esc(f.name.replace(/\.mp3$/i,'.txt'))+'">⬇ Registro</a></td></tr>';
   }).join('');
-  var cen=pcData.censura; if(cen){cen.files=recFiles.map(function(f){return f.name})}
 }
 function closeRecSegment(reason){
   if(!recSegStart)return;
@@ -311,12 +602,15 @@ function toggleRec(){
     document.getElementById('recHint').textContent='Arquivo fechado e salvo automaticamente na pasta escolhida';
     document.getElementById('recCurrentFile').textContent='—'; document.getElementById('recNextCut').textContent='—'; document.getElementById('recTimer').textContent='00:00:00';
     var lm2=document.getElementById('loggerMain'); if(lm2){lm2.textContent='PARADO — último arquivo salvo na Censura'; lm2.style.color='var(--green)'}
-    if(document.getElementById('pcCurrentLabel').textContent.indexOf('Censura')>-1)selectPcFolder('censura');
+    if(pcMode&&(document.getElementById('pcCurrentLabel').textContent||'').indexOf('Censura')>-1)pcRefresh();
     toast('Gravação parada — arquivo salvo na pasta Censura');
   }
 }
 async function selectCensuraFolder(){
   var input=document.getElementById('censuraFolder');
+  if(window.radioAPI&&typeof window.radioAPI.selectFolder==='function'){
+    try{ var sel=await window.radioAPI.selectFolder(); var p=(typeof sel==='string')?sel:(sel&&(sel.path||sel.root)); if(!p)return; input.value=p; document.getElementById('censuraFolderStatus').textContent='✓ Pasta selecionada: '+p+' • Salvamento automático ATIVADO — cada arquivo da hora será salvo aqui em MP3 64 kbps'; var fm0=document.getElementById('recFolderMain'); if(fm0)fm0.textContent=p; toast('Pasta da Censura selecionada: '+p+' — salvamento automático ativado'); return; }catch(e){ /* cai para os seletores abaixo */ }
+  }
   if(window.showDirectoryPicker){
     try{ censuraDirHandle=await window.showDirectoryPicker(); input.value=censuraDirHandle.name; document.getElementById('censuraFolderStatus').textContent='✓ Pasta selecionada: '+censuraDirHandle.name+' • Salvamento automático ATIVADO — cada arquivo da hora será salvo aqui em MP3 64 kbps'; var fm=document.getElementById('recFolderMain'); if(fm)fm.textContent=censuraDirHandle.name; toast('Pasta da Censura selecionada: '+censuraDirHandle.name+' — salvamento automático ativado'); return; }catch(e){ if(e&&e.name==='AbortError')return; }
   }
@@ -715,4 +1009,4 @@ function fetchOfficialReleases(){
     st.innerHTML='<span style="color:#ff8a9a">Busca ao vivo falhou — tente de novo em instantes.</span>';
   }).finally(function(){if(btn){btn.disabled=false;btn.textContent='🌐 Buscar lançamentos ao vivo agora'}});
 }
-renderPlaylist();renderSchedule();loadWeather();loadNews();selectPcFolder('radio');renderRecFiles();refreshAudioOutputs(false);renderReleases();
+renderPlaylist();renderSchedule();loadWeather();loadNews();pcRender();renderRecFiles();refreshAudioOutputs(false);renderReleases();
