@@ -45,7 +45,7 @@ O workflow gera o instalador e publica automaticamente na aba **Releases**.
 Pré-requisitos: Node.js 20 ou superior.
 
 ```bash
-npm ci
+npm install
 npm start        # abre o app em modo de teste
 npm run dist     # gera o instalador em dist/
 ```
@@ -59,6 +59,8 @@ O ícone do instalador é gerado na build por `scripts/make-icon.py`
 | Arquivo | Descrição |
 | --- | --- |
 | `index.html` | Interface completa do software de rádio |
+| `styles.css` | Estilos da interface (preto neon com verde) |
+| `app.js` | Lógica da interface (player, agenda, lançamentos, compressor) |
 | `main.js` | Janela principal do Electron (tela cheia, downloads, links externos) |
 | `package.json` | Dependências e configuração do electron-builder |
 | `scripts/make-icon.py` | Gera o ícone do app/instalador na build |
