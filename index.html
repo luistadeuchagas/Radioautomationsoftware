@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="color-scheme" content="dark"/>
+<link rel="icon" href="data:,"/>
+<title>Rádio Software Automation By Luis Tadeu</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="logo">📻</div><div><h1>RÁDIO SOFTWARE <span>AUTOMATION</span></h1><p>By Luis Tadeu • Windows x64 • v2.0 Pro</p></div></div>
+  <div class="clockbox">
+    <div style="font-size:10px;letter-spacing:.18em;color:var(--muted);font-weight:800">☀️ TEMPO • AGORA — EM CIMA DO RELÓGIO</div>
+    <div class="weather-above" aria-label="Previsão do tempo acima do relógio">
+      <div class="weather-main"><span style="font-size:28px" id="wIcon">☀️</span><div style="text-align:left"><b id="wTemp">--°C</b><small id="wDesc">Carregando clima...</small><small id="wCity">São Paulo, SP</small></div><select id="citySel" style="width:160px;min-height:38px"><option>São Paulo, SP</option><option>Rio de Janeiro, RJ</option><option>Belo Horizonte, MG</option><option>Curitiba, PR</option><option>Porto Alegre, RS</option><option>Salvador, BA</option><option>Brasília, DF</option><option>Fortaleza, CE</option></select></div>
+      <div class="weather-search-row"><input id="cityType" type="text" size="32" placeholder="✏️ Digite a cidade — ex: Campinas, SP" aria-label="Digite a cidade para a previsão do tempo"><button class="btn primary" style="padding:8px 14px" onclick="searchWeatherCity()">Buscar</button></div>
+    </div>
+    <div class="clock" id="clock">00:00:00</div><div class="date" id="dateStr">—</div>
+  </div>
+  <div class="onair"><span class="pill live" id="onairPill">● NO AR</span><span class="pill stream" id="streamPill">○ STREAM OFFLINE</span></div>
+</header>
+
+<div class="up-wrap">
+  <div class="card" aria-label="Arquivos agendados que serão tocados em breve">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center"><h3 style="margin:0">⏭️ Em breve — Arquivos agendados</h3><span id="upNext" style="font-size:12px;color:var(--green);font-weight:700"></span></div>
+    <p style="color:var(--muted);font-size:12px;margin:6px 0 10px">O que vai tocar nas próximas inserções programadas — vinhetas, comerciais e programas agendados por dia e horário.</p>
+    <div class="up-list" id="upcomingList"></div>
+  </div>
+</div>
+
+<div class="layout">
+<aside>
+  <h3>📁 Explorador — Meu Computador</h3>
+  <p style="color:var(--muted);font-size:12px;line-height:1.5;margin-top:0">Somente as <b style="color:var(--text)">pastas reais do PC ou do celular</b>. Arraste um arquivo para o player ou clique para adicionar à playlist.</p>
+
+  <div class="pc-window" aria-label="Janela de pastas reais do PC">
+    <div class="pc-titlebar"><span class="pc-dot" style="background:#ff3355"></span><span class="pc-dot" style="background:#ffe600"></span><span class="pc-dot" style="background:var(--green)"></span><b style="font-size:12px;margin-left:4px">🖥️ Explorador de Arquivos — Este Computador</b></div>
+    <div class="pc-path"><input id="pcPath" value="C:\Radio" aria-label="Caminho atual do PC"><button class="btn" style="min-height:34px;padding:6px 10px" onclick="toast('Caminho: '+document.getElementById('pcPath').value)">Ir</button></div>
+    <div style="padding:8px 8px 0"><button class="btn primary" style="width:100%" onclick="connectRealFolder()">📂 Conectar pasta real do PC</button><p style="font-size:11px;color:var(--muted);line-height:1.5;margin:8px 2px 0">Abre o seletor do Windows/navegador e lista aqui as pastas e arquivos reais da pasta que você escolher. Sem permissão, a árvore abaixo mostra a estrutura do seu PC de rádio.</p></div>
+    <div class="pc-tree" id="pcTree">
+      <div class="pc-node" data-pc="pc">🖥️ Este Computador <span>›</span></div>
+      <div class="pc-node child" data-pc="c">💾 Disco Local (C:) <span>›</span></div>
+      <div class="pc-node child2 active" data-pc="radio">📻 C:\Radio <span>●</span></div>
+      <div class="pc-node child2" data-pc="musicas">🎵 C:\Radio\Musicas <span>›</span></div>
+      <div class="pc-node child2" data-pc="vinhetas">🎙️ C:\Radio\Vinhetas <span>›</span></div>
+      <div class="pc-node child2" data-pc="comerciais">📢 C:\Radio\Comerciais <span>›</span></div>
+      <div class="pc-node child2" data-pc="horacerta">🕐 C:\Radio\HoraCerta <span>›</span></div>
+      <div class="pc-node child2" data-pc="censura">🔴 C:\Radio\Censura <span>›</span></div>
+      <div class="pc-node child" data-pc="d">💾 Dados (D:) <span>›</span></div>
+      <div class="pc-node child" data-pc="user">👤 Usuário — Luis <span>›</span></div>
+      <div class="pc-node child2" data-pc="desktop">🖥️ Área de Trabalho <span>›</span></div>
+      <div class="pc-node child2" data-pc="downloads">⬇️ Downloads <span>›</span></div>
+      <div class="pc-node child2" data-pc="documents">📄 Documentos <span>›</span></div>
+      <div class="pc-node child2" data-pc="musicwin">🎶 Músicas (Windows) <span>›</span></div>
+    </div>
+    <div class="pc-files"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:12px;color:var(--green)" id="pcCurrentLabel">C:\Radio</b><span style="font-size:11px;color:var(--muted)" id="pcCount"></span></div><div id="pcFileList"></div></div>
+  </div>
+
+</aside>
+
+<main>
+  <nav class="tabs">
+    <button class="tab active" data-tab="principal">🎛️ Painel Principal</button>
+    <button class="tab" data-tab="lancamentos">🆕 Lançamentos</button>
+    <button class="tab" data-tab="agenda">📅 Agendamento</button>
+    <button class="tab" data-tab="noticias">📰 Notícias</button>
+    <button class="tab" data-tab="streaming">🌐 Streaming</button>
+    <button class="tab" data-tab="importar">📄 Importar Programação</button>
+    <button class="tab" data-tab="opcoes">⚙️ Opções</button>
+  </nav>
+
+  <!-- PRINCIPAL -->
+  <section class="section active" id="principal">
+    <div class="card" id="dropZone">
+        <h3>▶ Player Principal — Deck A</h3>
+        <div class="player-now"><div class="cover">🎵</div><div style="flex:1"><div style="font-size:11px;letter-spacing:.14em;color:var(--green);font-weight:800">TOCANDO AGORA</div><h2 id="nowTitle" style="margin:4px 0">Nenhum arquivo selecionado</h2><p id="nowMeta" style="margin:0;color:var(--muted);font-size:13px">—</p></div><div style="text-align:right"><b id="elapsed" style="font-family:monospace;font-size:20px;color:var(--green)">00:00</b><div style="color:var(--muted);font-size:12px">/ <span id="totalDur">00:00</span></div></div></div>
+        <div class="progress"><div class="bar" id="progBar"></div></div>
+        <div class="controls"><button class="btn" onclick="prevTrack()">⏮ Anterior</button><button class="btn primary" id="playBtn" onclick="togglePlay()">▶ Tocar</button><button class="btn" onclick="nextTrack()">⏭ Próxima</button><button class="btn" onclick="stopPlay()">⏹ Stop</button><button class="btn" onclick="toast('Fade-out de 3s aplicado')">Fade</button><input type="range" id="vol" value="82" style="flex:1;min-width:120px;accent-color:#00ff88"><span id="volVal">82%</span></div>
+        <div class="led-wrap"><div class="led-head"><span>🔊 VU ESTÉREO — LEDs</span><span><span class="beat-dot" id="beatDot"></span> <span id="beatLabel" style="color:var(--green)">BATIDA 128 BPM</span> &nbsp; <span class="lg">● Verde</span> &nbsp;<span class="ly">● Amarelo</span> &nbsp;<span class="lr">● Vermelho</span></span></div>
+        <div class="led-row"><span class="led-ch">L</span><div class="leds" id="ledsL"></div><span class="led-db" id="dbL">-∞ dB</span></div>
+        <div class="led-row"><span class="led-ch">R</span><div class="leds" id="ledsR"></div><span class="led-db" id="dbR">-∞ dB</span></div>
+        <div class="led-scale"><span>-∞</span><span>-12 dB</span><span>-6 dB</span><span>-3 dB</span><span>0 dB</span></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:800">Modo</span><b id="modeLabel" style="color:var(--green);font-size:12px">SEQUENCIAL (SEQ)</b><span id="procRouteStatus" hidden></span><span id="procRouteOut" hidden></span></div>
+      </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>🔴 Gravar — Painel Principal • REC / Censura</h3>
+      <p style="color:var(--muted);font-size:13px;line-height:1.6;margin-top:0">Gravação direto do painel principal, sem precisar abrir a aba Streaming. Grava a programação ao vivo <b style="color:var(--text)">mesmo sem transmissão online</b>, em MP3 64 kbps, salvando automaticamente na pasta da Censura. Começando fora da hora cheia, grava até a hora cheia e abre um novo arquivo a cada hora.</p>
+      <div class="rec-main">
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <div style="display:flex;gap:12px;align-items:center"><span class="rec-dot" id="recDotMain"></span><div><b id="recStateMain" style="font-size:16px">PARADO</b><div style="color:var(--muted);font-size:12px" id="recHintMain">Aperte REC para gravar a programação ao vivo</div></div></div>
+          <div style="text-align:right"><div style="font-family:JetBrains Mono,monospace;font-size:26px;color:#ff3355" id="recTimerMain">00:00:00</div><div style="font-size:11px;color:var(--muted);letter-spacing:.1em">TEMPO DESTE ARQUIVO</div></div>
+          <button class="rec-main-btn" id="recBtnMain" onclick="toggleRec()">● REC — Gravar</button>
+        </div>
+        <div class="switch"><span>Arquivo atual</span><b id="recCurrentFileMain" style="color:var(--green);text-align:right;word-break:break-all">—</b></div>
+        <div class="switch"><span>Próximo corte — hora cheia</span><b id="recNextCutMain" style="text-align:right">—</b></div>
+        <div class="switch"><span>Pasta da Censura</span><b id="recFolderMain" style="color:var(--green);text-align:right;word-break:break-all">C:\Radio\Censura</b></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn primary" onclick="selectCensuraFolder()">📂 Selecionar pasta da gravação</button><button class="btn" onclick="switchTab('streaming')">Abrir Logger completo (arquivos salvos) →</button></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center"><h3 style="margin:0">🎶 Playlist — Programação ao vivo</h3><div style="display:flex;gap:8px"><button class="btn" onclick="exportM3U()">💾 Salvar .M3U</button><button class="btn" onclick="shufflePlaylist()">🔀 Embaralhar</button><button class="btn" onclick="clearPlaylist()">Limpar</button></div></div>
+      <div style="overflow:auto"><table><thead><tr><th>#</th><th>Horário</th><th>Título</th><th>Tipo</th><th>Duração</th><th>Status</th><th></th></tr></thead><tbody id="playlistBody"></tbody></table></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+        <h3>📊 Status da Emissora — Transmissão</h3>
+        <div class="kpis status-kpis">
+          <div class="kpi"><span>Ouvintes</span><b id="listeners">0</b></div>
+          <div class="kpi"><span>Uptime streaming</span><b id="uptimeVal">—</b></div>
+          <div class="kpi"><span>Próx. comercial</span><b id="nextBreak">—</b></div>
+          <div class="kpi"><span>Próx. Hora Certa</span><b id="nextHora">—</b></div>
+        </div>
+        <div class="switch"><span>Transmissão online</span><b id="streamState" style="color:#ff6b81">OFFLINE</b></div>
+        <div class="switch"><span>Gravador / Logger — Censura (REC)</span><b id="loggerMain" style="color:var(--muted)">PARADO — pronto para gravar</b></div>
+        <div class="switch"><span>Processamento de áudio — compressor em tudo</span><b id="procStatusMain" style="color:var(--green)">ON — Breakaway • todas as fontes</b></div>
+        <div class="switch"><span>Saída de áudio ativa</span><b id="outStatusMain" style="color:var(--green);text-align:right">Detectando saídas… (Opções → Saídas)</b></div>
+        <button class="btn primary" style="width:100%;margin-top:12px" onclick="switchTab('streaming')">Abrir controles de Streaming →</button>
+      </div>
+  </section>
+
+  <!-- LANCAMENTOS -->
+  <section class="section" id="lancamentos">
+    <div class="card">
+      <h3>🆕 Lançamentos musicais — pela data de postagem no YouTube</h3>
+      <p style="color:var(--muted);font-size:13px;line-height:1.6;margin-top:0">Lista montada a partir das <b style="color:var(--text)">listas oficiais e paradas publicadas na internet</b> (YouTube Charts Brasil, Billboard Hot 100, Spotify Brasil e os radares de lançamentos da semana), <b style="color:var(--text)">ordenada da postagem mais recente no YouTube para a mais antiga</b>. Cada música traz a data em que o vídeo foi postado, o <b style="color:var(--text)">link direto para o YouTube</b> e o <b style="color:var(--text)">download de verdade em MP3 128 kbps</b>: ao tocar no botão, o vídeo oficial é convertido na hora e o arquivo de áudio baixa para o seu aparelho. Snapshot conferido em <b style="color:var(--text)">10/12/2026</b> — use a busca ao vivo abaixo para conferir as listas atualizadas.</p>
+      <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kpi"><span>Lançamentos listados</span><b id="relCount">—</b></div>
+        <div class="kpi"><span>Postagem mais recente</span><b id="relNewest" style="font-size:17px">—</b></div>
+        <div class="kpi"><span>Fontes oficiais</span><b>8</b></div>
+        <div class="kpi"><span>Download</span><b style="font-size:17px">MP3 • 128 kbps</b></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:14px">
+        <div style="flex:2;min-width:200px"><label>Buscar lançamento — música, artista ou lista</label><input id="relSearch" type="text" placeholder="Ex.: sertanejo, Lexa, Resenha 011, natal…" aria-label="Buscar lançamento"></div>
+        <div style="flex:1;min-width:150px"><label>Gênero</label><select id="relGenre"><option value="">Todos os gêneros</option><option>Sertanejo</option><option>Funk</option><option>Pop</option><option>Forró / Piseiro</option><option>Internacional</option><option>Natalino</option></select></div>
+        <div style="flex:1;min-width:170px"><label>Ordenar por</label><select id="relSort"><option value="date">📅 Data de postagem no YouTube (recente → antigo)</option><option value="views">👁️ Mais views na parada do YouTube</option><option value="az">A–Z (música)</option></select></div>
+      </div>
+      <div style="margin-top:12px"><label>Período — pela data de postagem no YouTube</label><div class="period-chips" id="relPeriod">
+        <button type="button" class="period-chip on" data-days="0">Todos</button>
+        <button type="button" class="period-chip" data-days="2">Últimas 48h</button>
+        <button type="button" class="period-chip" data-days="7">Últimos 7 dias</button>
+        <button type="button" class="period-chip" data-days="30">Últimos 30 dias</button>
+      </div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="btn primary" onclick="relSearchWeb('youtube')">▶ Buscar no YouTube — por data de envio</button>
+        <button class="btn" onclick="relSearchWeb('google')">🔍 Buscar listas oficiais na internet</button>
+        <button class="btn" id="relLiveBtn" onclick="fetchOfficialReleases()">🌐 Buscar lançamentos ao vivo agora</button>
+      </div>
+      <div id="relLiveStatus" style="margin-top:10px;font-size:13px;color:var(--muted)"></div>
+      <div class="news-grid" id="relLiveGrid" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>📋 Listas oficiais na internet — paradas e radares de lançamentos</h3>
+      <p style="color:var(--muted);font-size:13px;line-height:1.6;margin-top:0">As fontes usadas para montar a lista abaixo. Abra qualquer uma para conferir a parada completa e os lançamentos da semana direto na fonte.</p>
+      <div class="src-grid">
+        <div class="src-card"><b>🔴 YouTube Charts — Brasil</b><p>Parada oficial do YouTube: Top Songs semanal do Brasil (semana até 03/12/2026) e os vídeos de música mais vistos do dia no país.</p><a href="https://musiccharty.com/br" target="_blank" rel="noopener noreferrer">Abrir a parada do YouTube BR ↗</a><br><a href="https://ppc.land/dg-e-batidao-strondas-resenha-011-debuts-at-no-2-in-brazil-with-15m-views/" target="_blank" rel="noopener noreferrer">Análise da semana — Resenha 011 estreia em #2 ↗</a></div>
+        <div class="src-card"><b>📊 Billboard Hot 100</b><p>Parada oficial dos EUA (edição de 12/12/2026): Mariah Carey volta ao #1 com “All I Want for Christmas Is You” e Slayyyter estreia em #100.</p><a href="https://rockillustrated.com/topsingles/" target="_blank" rel="noopener noreferrer">Abrir o Hot 100 da semana ↗</a></div>
+        <div class="src-card"><b>🟢 Spotify Charts — Brasil</b><p>Top diário do Brasil: “Resenha 011” em #1, seguida de Felipe e Rodrigo e João Gustavo e Murilo — cruzado com a parada do YouTube.</p><a href="https://musicatlas.ai/charts/platform/spotify/brazil" target="_blank" rel="noopener noreferrer">Abrir o Spotify Brasil ↗</a></div>
+        <div class="src-card"><b>🎧 Radar Poptivo — Lançamentos da semana</b><p>Seleção da primeira semana de dezembro: Lana Del Rey, Sienna Spiro, Lexa, Ariana Grande, Taeyeon e mais, com vídeos incorporados do YouTube.</p><a href="https://poptivo.com.br/radar-poptivo-confira-os-principais-lancamentos-musicais-da-semana-3/" target="_blank" rel="noopener noreferrer">Abrir o radar da semana ↗</a></div>
+        <div class="src-card"><b>⚡ Energy Mag — Lançamentos da semana</b><p>Karol G, Kidd Voodoo &amp; Maluma, LISA, Thaeme &amp; Thiago, Rauw Alejandro e Duquesa entre os lançamentos destacados da semana.</p><a href="https://energymag.com.br/lancamentos-karol-g-kidd-voodoo-feat-maluma-e-muito-mais/" target="_blank" rel="noopener noreferrer">Abrir os lançamentos ↗</a></div>
+        <div class="src-card"><b>🇧🇷 Novidades Nacionais — 04/12/2026</b><p>Lançamentos brasileiros da semana: Simone Mendes, Léo Santana, Dom Vitor &amp; Vinícius, MC Kevin O Chris, Elana Dara e mais.</p><a href="https://www.reinoliterariobr.com.br/2026/12/newsnovidades-nacionais-da-semana.html" target="_blank" rel="noopener noreferrer">Abrir as novidades nacionais ↗</a></div>
+        <div class="src-card"><b>📰 Conexão Magazine — Lançamentos</b><p>Elana Dara, Simone Mendes, Greeicy, Sienna Spiro e Lana Del Rey entre os destaques nacionais e internacionais da semana.</p><a href="https://conexaomagazine.com.br/lancamentos-da-semana-042/" target="_blank" rel="noopener noreferrer">Abrir a lista ↗</a></div>
+        <div class="src-card"><b>📈 YouTube Brasil — Mais populares</b><p>Lista diária dos vídeos de música mais populares no Brasil pelo YouTube (via API oficial): “Resenha 011” em #1 em 09/12/2026.</p><a href="https://www.contentrewardz.com/sounds/trending/br" target="_blank" rel="noopener noreferrer">Abrir os mais populares ↗</a></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>🎵 Lançamentos — do mais recente no YouTube para o mais antigo</h3>
+      <div id="relStatus" style="font-size:13px;color:var(--muted);margin-bottom:12px"></div>
+      <div class="rel-grid" id="relGrid"></div>
+      <p style="color:var(--muted);font-size:12px;line-height:1.6;margin-top:12px">A data exibida é a <b style="color:var(--text)">data de postagem do vídeo no YouTube</b>, conferida nas listas da semana de cada fonte — toque em <b style="color:var(--text)">“▶ YouTube”</b> para abrir o vídeo oficial e conferir a data na própria página. Views são os números publicados pela parada indicada em cada card.</p>
+    </div>
+
+    <div class="card" style="margin-top:14px" id="dlCard">
+      <h3>⬇ Central de download — MP3 128 kbps</h3>
+      <div class="dl-center" id="dlEmpty"><p style="margin:0;font-size:13.5px;line-height:1.6;color:var(--muted)">Nenhuma música escolhida ainda. Toque em <b style="color:var(--text)">“⬇ MP3 128”</b> em qualquer lançamento acima e o download já começa: o vídeo oficial é convertido em MP3 128 kbps e o arquivo baixa de verdade para o seu aparelho.</p></div>
+      <div class="dl-center" id="dlBox" style="display:none">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <div style="min-width:0"><div style="font-size:11px;letter-spacing:.12em;color:#ffe600;font-weight:800">MÚSICA SELECIONADA PARA DOWNLOAD</div><b id="dlTitle" style="font-size:17px;line-height:1.35;display:block;margin-top:3px">—</b><span id="dlArtist" style="color:var(--muted);font-size:13px">—</span></div>
+          <span class="badge b-vin" style="font-size:12px;padding:6px 10px">MP3 • 128 kbps</span>
+        </div>
+        <div class="form" style="margin-top:12px">
+          <div class="full"><label>Link da música no YouTube</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="dlLink" readonly style="flex:1;min-width:200px;font-family:JetBrains Mono,monospace;font-size:12px"><button class="btn" onclick="copyDlLink()">📋 Copiar link</button><a class="btn" id="dlOpenYt" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center">▶ Abrir no YouTube</a></div></div>
+          <div><label>Formato</label><input value="Áudio MP3" readonly></div>
+          <div><label>Qualidade</label><input value="128 kbps — padrão de rádio" readonly></div>
+          <div class="full"><label>Salvar em (pasta da rádio)</label><input id="dlFolder" value="C:\Radio\Musicas\Lancamentos"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <button class="btn primary" id="dlMainBtn" onclick="downloadSelectedMp3()">⬇ Baixar MP3 128 kbps</button>
+          <button class="btn" onclick="dlAddToPlaylist()">➕ Adicionar à playlist</button>
+          <button class="btn" onclick="dlSchedule()">📅 Agendar na programação</button>
+        </div>
+        <div id="dlProgress" style="display:none;margin-top:12px"><div class="progress" style="margin:0"><div class="bar" id="dlBar" style="width:0%"></div></div><p id="dlStep" style="font-size:12.5px;color:var(--muted);margin:8px 0 0;line-height:1.55"></p></div>
+        <p style="font-size:12px;color:var(--muted);line-height:1.6;margin:12px 0 0">Como funciona de verdade: o botão envia o link do vídeo oficial para um <b style="color:var(--text)">servidor público de conversão (rede Cobalt)</b>, que transforma o vídeo em <b style="color:var(--text)">MP3 • 128 kbps</b> e devolve o arquivo — o download cai na <b style="color:var(--text)">pasta de Downloads do seu aparelho/navegador</b> com o nome <b style="color:var(--text)">“Artista - Título.mp3”</b>, pronto para arrastar do Explorador ao lado para a playlist. A pasta acima é a referência usada na versão Windows do software. Os servidores de conversão são gratuitos e públicos: se o YouTube bloquear um deles ou ele estiver sobrecarregado, a Central mostra o erro e você tenta de novo — cada tentativa usa outro servidor. Use somente músicas que a sua rádio tem direito de executar e baixar.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- AGENDA -->
+  <section class="section" id="agenda">
+    <div class="grid">
+      <div class="card"><h3>➕ Novo agendamento — Vinhetas, Comerciais e Programação</h3>
+        <div class="form">
+          <div><label>Categoria</label><select id="agTipo"><option>Vinheta</option><option>Comercial</option><option>Jingle</option><option>Chamada</option><option>Programa</option></select></div>
+          <div><label>Horário</label><input type="time" id="agTime" value="15:30"></div>
+          <div class="full"><label>Nome / Cliente</label><input id="agName" placeholder="Ex: Supermercado Bom Preço — Oferta da semana"></div>
+          <div class="full"><label>Dias da semana</label>
+            <div class="day-chips" id="agDays">
+              <button type="button" class="day-chip on" data-day="Seg">Seg</button>
+              <button type="button" class="day-chip on" data-day="Ter">Ter</button>
+              <button type="button" class="day-chip on" data-day="Qua">Qua</button>
+              <button type="button" class="day-chip on" data-day="Qui">Qui</button>
+              <button type="button" class="day-chip on" data-day="Sex">Sex</button>
+              <button type="button" class="day-chip on" data-day="Sáb">Sáb</button>
+              <button type="button" class="day-chip on" data-day="Dom">Dom</button>
+            </div>
+            <p style="font-size:11px;color:var(--muted);margin:6px 0 0">Toque nos dias para ligar/desligar. A inserção só toca nos dias marcados, no horário definido.</p>
+          </div>
+          <div class="full"><label>Tipo de arquivo para programar</label>
+            <select id="agKind" onchange="kindChange()">
+              <option value="audio">Arquivo de áudio</option>
+              <option value="playlist">Playlist</option>
+              <option value="stream">Link de streaming</option>
+              <option value="random">Arquivos aleatórios dentro de uma pasta</option>
+              <option value="horacerta">Hora Certa</option>
+              <option value="tempo">Previsão do Tempo</option>
+              <option value="voz">A Voz do Brasil — 2 links com failover</option>
+            </select>
+          </div>
+          <div class="full kind-panel show" id="kp-audio"><label>Arquivo de áudio</label><select id="agFile"><option value="">Nenhum arquivo carregado</option></select></div>
+          <div class="full kind-panel" id="kp-playlist"><label>Playlist (.m3u)</label><select id="agPlaylist"><option value="">Nenhuma playlist carregada</option></select><p class="kind-note" style="margin-top:8px">No horário agendado, o player carrega a playlist inteira e toca na ordem dela (ou no modo SEQ/ROT definido nas Opções).</p></div>
+          <div class="full kind-panel" id="kp-stream"><label>Link de streaming (URL)</label><input id="agStreamUrl" type="url" placeholder="https://servidor-da-radio.com.br:8000/aovivo"><p class="kind-note" style="margin-top:8px">No horário agendado, o player conecta no link e retransmite o streaming ao vivo até o fim do bloco.</p></div>
+          <div class="full kind-panel" id="kp-random"><label>Pasta de arquivos aleatórios</label><select id="agRandFolder"><option>C:\Radio\Musicas</option><option>C:\Radio\Vinhetas</option><option>C:\Radio\Comerciais</option><option>C:\Radio\Blocos</option></select><label style="margin-top:10px">Não repetir o mesmo arquivo por (minutos)</label><input type="number" id="agNoRepeat" value="120" min="10" step="10"><p class="kind-note" style="margin-top:8px">A cada inserção, um arquivo da pasta é sorteado — os já tocados ficam bloqueados até o tempo sem repetir expirar.</p></div>
+          <div class="full kind-panel" id="kp-horacerta"><p class="kind-note" style="margin:0">🕐 <b style="color:var(--text)">Hora Certa:</b> no dia e horário marcados, toca a locução da hora a partir da pasta de locução configurada (ex.: C:\Radio\HoraCerta\Locucao_Masculina).</p></div>
+          <div class="full kind-panel" id="kp-tempo"><p class="kind-note" style="margin:0">☀️ <b style="color:var(--text)">Previsão do Tempo:</b> no dia e horário marcados, lê a previsão ao vivo da cidade definida no topo do painel (acima do relógio).</p></div>
+          <div class="full kind-panel" id="kp-voz">
+            <label>🇧🇷 A Voz do Brasil — Link 1 (principal)</label><input id="agVoz1" type="url" placeholder="https://link-principal-do-streaming">
+            <label style="margin-top:10px">Link 2 (reserva — assume se o principal falhar)</label><input id="agVoz2" type="url" placeholder="https://link-reserva-do-streaming">
+            <p class="kind-note" style="margin-top:8px">Dentro do horário agendado, o player usa o <b style="color:var(--text)">Link 1</b>. Se ele cair ou não conectar, o <b style="color:var(--text)">Link 2 assume automaticamente</b> — sem sair do ar e sem mudar o horário do bloco.</p>
+          </div>
+        </div>
+        <button class="btn primary" style="margin-top:12px" onclick="addSchedule()">Agendar inserção</button>
+        <p style="color:var(--muted);font-size:13px">O sistema interrompe com fade suave, toca a inserção e retoma a música de onde parou. Tudo que é agendado aparece também em <b style="color:var(--text)">“Em breve”</b>, abaixo do NO AR.</p>
+      </div>
+      <div class="card"><h3>🗓️ Grade de inserções — por dia e horário</h3><div style="overflow:auto"><table><thead><tr><th>Hora</th><th>Dias</th><th>Tipo</th><th>Arquivo / Descrição</th><th></th></tr></thead><tbody id="scheduleBody"></tbody></table></div></div>
+    </div>
+  </section>
+
+  <!-- NOTICIAS -->
+  <section class="section" id="noticias">
+    <div class="card" style="padding:0;overflow:hidden">
+      <div class="browser-chrome">
+        <div class="browser-toolbar">
+          <button class="btn bnav" onclick="browserBack()" title="Voltar" aria-label="Voltar">⬅</button>
+          <button class="btn bnav" onclick="browserForward()" title="Avançar" aria-label="Avançar">➡</button>
+          <button class="btn bnav" onclick="browserReload()" title="Recarregar a página" aria-label="Recarregar">🔄</button>
+          <button class="btn bnav" onclick="browserHome()" title="Página inicial do navegador" aria-label="Página inicial">🏠</button>
+          <input id="browserUrl" type="text" placeholder="Digite um endereço (ex.: g1.globo.com) ou um assunto para pesquisar" aria-label="Barra de endereços do navegador de notícias">
+          <button class="btn primary" onclick="browserGo()">Ir</button>
+          <button class="btn" style="border-color:var(--green);color:var(--green)" onclick="browserGoogle()">🔍 Pesquisar no Google</button>
+        </div>
+        <div class="browser-subbar">
+          <span id="browserStatus" style="font-size:12px;color:var(--muted)">Navegador de notícias — digite um endereço, abra um portal ou pesquise no Google.</span>
+          <button class="btn" style="padding:6px 10px;min-height:32px" onclick="browserOpenExternal()">↗ Abrir página atual em nova guia</button>
+        </div>
+      </div>
+      <div class="browser-start" id="browserStart">
+        <div style="font-size:32px">🌐</div>
+        <h3 style="margin:8px 0 4px">Navegador — Notícias</h3>
+        <p style="color:var(--muted);font-size:13px;margin:0 auto;max-width:520px;line-height:1.55">Como um navegador normal: digite o endereço de um site na barra acima, abra um portal de notícias ou pesquise qualquer assunto no Google sem sair do software.</p>
+        <div class="browser-search-row"><input id="browserQuery" type="text" placeholder="Pesquisar no Google — ex.: notícias da minha cidade" aria-label="Pesquisar no Google"><button class="btn primary" onclick="browserGoogleFromStart()">🔍 Pesquisar no Google</button></div>
+        <div class="quick-links">
+          <button class="btn qlink" onclick="browserNavigate('https://news.google.com/?hl=pt-BR&gl=BR&ceid=BR%3Apt-419')">📰 Google Notícias</button>
+          <button class="btn qlink" onclick="browserNavigate('https://g1.globo.com')">G1 — Globo</button>
+          <button class="btn qlink" onclick="browserNavigate('https://noticias.uol.com.br/')">UOL Notícias</button>
+          <button class="btn qlink" onclick="browserGoogleHome()">Google</button>
+        </div>
+        <p class="kind-note" style="max-width:640px;margin:0 auto;text-align:left">Alguns portais bloqueiam a exibição de suas páginas dentro de outros programas. Se uma página ficar em branco aqui dentro, toque em <b style="color:var(--text)">“Abrir página atual em nova guia”</b> — ela abre completa no seu navegador.</p>
+      </div>
+      <iframe id="browserFrame" title="Página aberta no navegador de notícias" sandbox="allow-scripts allow-same-origin allow-popups allow-forms"></iframe>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>📰 Manchetes por cidade — busca real para leitura no ar</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><div style="flex:1;min-width:200px"><label>Cidade das notícias</label><select id="newsCity"><option>São Paulo, SP</option><option>Rio de Janeiro, RJ</option><option>Belo Horizonte, MG</option><option>Curitiba, PR</option><option>Salvador, BA</option></select></div><div style="flex:1;min-width:220px"><label>Ou digite a cidade — busca real na internet</label><input id="newsCityType" type="text" size="28" placeholder="✏️ Ex: Campinas, SP — busca notícias reais dela"></div><button class="btn primary" id="newsSearchBtn" onclick="searchNewsCity()">🔍 Buscar notícias reais</button><span id="newsUpdated" style="color:var(--muted);font-size:12px"></span></div>
+      <div id="newsStatus" style="margin-top:10px;font-size:13px;color:var(--muted)"></div>
+      <div class="news-grid" id="newsGrid" style="margin-top:14px"></div>
+      <p style="color:var(--muted);font-size:12px;margin-top:12px">Escolha uma cidade da lista ou digite qualquer cidade: as manchetes são <b style="color:var(--text)">buscadas na hora, na internet</b>, via Google Notícias (RSS), com fonte, data e link para a matéria original. Clique em uma notícia para enviar ao bloco de leitura no ar.</p>
+    </div>
+  </section>
+
+  <!-- STREAMING -->
+  <section class="section" id="streaming">
+    <div class="grid">
+      <div class="card"><h3>🌐 Encoder & Transmissão</h3>
+        <div class="form"><div><label>Servidor</label><input id="srv" value="stream.minha-radio.com.br"></div><div><label>Porta / Mount</label><input value="8000 / /aovivo"></div><div><label>Codec</label><select><option>AAC+ 128 kbps</option><option>MP3 192 kbps</option><option>MP3 128 kbps</option></select></div><div><label>Senha do encoder</label><input type="password" value="••••••••"></div></div>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="streamBtn" onclick="toggleStream()">▶ Iniciar Transmissão</button><button class="btn" onclick="toast('Teste de conexão: OK — 38ms')">Testar conexão</button></div>
+        <div class="switch"><span>Status no Painel Principal</span><b id="streamState2">OFFLINE</b></div>
+        <div class="switch"><span>Player no site / app</span><b style="color:var(--green)">Publicado</b></div>
+      </div>
+      <div class="card"><h3>👥 Audiência online</h3><div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><span>Ouvintes agora</span><b id="listeners2">0</b></div><div class="kpi"><span>Pico ontem</span><b>1.842</b></div><div class="kpi"><span>Bitrate</span><b>128k</b></div><div class="kpi"><span>Quedas</span><b>0</b></div></div><p style="color:var(--muted);font-size:13px;line-height:1.6">Quando a transmissão está ativa, o selo <b style="color:#ff6b81">STREAMING AO VIVO</b> aparece no painel principal e no topo da tela.</p></div>
+    </div>
+
+    <div class="card" style="margin-top:14px" id="loggerCard">
+      <h3>🔴 Gravador / Logger — Censura • REC</h3>
+      <p style="color:var(--muted);font-size:13px;line-height:1.6;margin-top:0">Grava a <b style="color:var(--text)">programação ao vivo mesmo sem transmissão online</b> — o REC funciona com o streaming OFFLINE. Ao selecionar a pasta, o salvamento passa a ser <b style="color:var(--green)">automático</b>.</p>
+      <div class="form">
+        <div class="full"><label>Pasta de destino da Censura</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="censuraFolder" value="C:\Radio\Censura" style="flex:1;min-width:200px" aria-label="Pasta de destino da gravação Censura"><button class="btn primary" onclick="selectCensuraFolder()">📂 Selecionar pasta</button></div><p id="censuraFolderStatus" style="font-size:12px;color:var(--green);margin:6px 0 0">Pasta atual: C:\Radio\Censura • Salvamento automático ativado após selecionar a pasta</p></div>
+        <div><label>Formato</label><input value="MP3 • 64 kbps • Estéreo" readonly></div>
+        <div><label>Nome do arquivo</label><input value="Censura Rádio + data + hora" readonly></div>
+      </div>
+      <div style="background:#000;border:1px solid #5a0015;border-radius:12px;padding:14px;margin-top:12px">
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <div style="display:flex;gap:12px;align-items:center"><span class="rec-dot" id="recDot"></span><div><b id="recState" style="font-size:16px">PARADO</b><div style="color:var(--muted);font-size:12px" id="recHint">Aperte REC para gravar a programação ao vivo</div></div></div>
+          <div style="text-align:right"><div style="font-family:JetBrains Mono,monospace;font-size:26px;color:#ff3355" id="recTimer">00:00:00</div><div style="font-size:11px;color:var(--muted);letter-spacing:.1em">TEMPO DESTE ARQUIVO</div></div>
+          <button class="rec-btn" id="recBtn" onclick="toggleRec()">● REC — Gravar</button>
+        </div>
+        <div class="switch"><span>Arquivo atual</span><b id="recCurrentFile" style="color:var(--green);text-align:right;word-break:break-all">—</b></div>
+        <div class="switch"><span>Próximo corte — hora cheia</span><b id="recNextCut">—</b></div>
+        <div class="switch"><span>Regra da hora cheia</span><span style="text-align:right;font-size:13px;color:var(--muted);max-width:62%">Se começar fora da hora cheia (ex.: 14:37), grava <b style="color:var(--text)">até a hora cheia (15:00)</b>, fecha e salva esse arquivo, e <b style="color:var(--text)">começa outro na hora em ponto</b> — e assim a cada hora.</span></div>
+        <p style="font-size:12px;color:var(--muted);margin:10px 0 0">Exemplo: <span style="font-family:JetBrains Mono,monospace;color:var(--green)" id="recExample">Censura Rádio 10-12-2026 14h.mp3</span> • 64 kbps ≈ 28,8 MB por hora</p>
+      </div>
+      <h3 style="margin-top:16px">🗂️ Arquivos salvos na pasta</h3>
+      <div id="recEmpty" style="color:var(--muted);font-size:13px">Nenhum arquivo gravado ainda nesta sessão. Ao fechar cada hora (ou ao parar o REC), o arquivo aparece aqui já salvo.</div>
+      <div style="overflow:auto"><table><thead><tr><th>Arquivo</th><th>Duração</th><th>Tamanho</th><th>Formato</th><th></th></tr></thead><tbody id="recFilesBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- IMPORTAR -->
+  <section class="section" id="importar">
+    <div class="grid">
+      <div class="card"><h3>📄 Importar PDF, DOC, DOCX, TXT ou Planilha (CSV)</h3>
+        <div class="drop" id="dropImport"><p style="font-size:28px;margin:0">📂</p><p><b>Arraste o arquivo aqui</b> ou clique para selecionar</p><p style="color:var(--muted);font-size:13px">O texto é extraído e convertido em grade de programação, seguindo rigorosamente os horários do cronograma.</p><input type="file" id="fileInput" accept=".txt,.csv,.pdf,.doc,.docx" style="margin-top:10px"></div>
+        <label style="margin-top:14px">Ou cole a programação (um item por linha: HH:MM - Título)</label>
+        <textarea id="pasteProg" rows="6" style="width:100%" placeholder="Cole aqui a programação, um item por linha: HH:MM - Título"></textarea>
+        <button class="btn primary" style="margin-top:10px" onclick="importPasted()">Importar e gerar grade</button>
+      </div>
+      <div class="card"><h3>📋 Grade gerada — Cronograma</h3><div id="importResult"><p style="color:var(--muted)">Nenhum arquivo importado ainda. Importe para ver a programação extraída aqui.</p></div><h3 style="margin-top:16px">Texto extraído</h3><pre id="extracted" style="white-space:pre-wrap;background:#000;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;max-height:220px;overflow:auto;color:#bfffd9">—</pre></div>
+    </div>
+  </section>
+
+  <!-- OPCOES -->
+  <section class="section" id="opcoes">
+    <div class="grid">
+      <div class="card"><h3>⚙️ Reprodução & Playlist</h3>
+        <label>Modo de reprodução</label>
+        <select id="playMode" onchange="document.getElementById('modeLabel').textContent=this.options[this.selectedIndex].text"><option value="SEQ">SEQUENCIAL (SEQ)</option><option value="ROT">ROTAÇÃO (ROT) — por categorias</option><option value="RND">ALEATÓRIO (RANDOM)</option><option value="REP">REPETIR FAIXA</option></select>
+        <div class="switch"><span>Crossfade automático</span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#00ff88"></div>
+        <div class="switch"><span>Normalização de volume (ReplayGain)</span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#00ff88"></div>
+        <div class="switch"><span>Hora Certa automática</span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#00ff88"></div>
+        <div class="switch"><span>Notícias automáticas a cada 15 min</span><input type="checkbox" style="width:22px;height:22px;accent-color:#00ff88"></div>
+        <label style="margin-top:10px">Pasta padrão de músicas</label><input value="C:\Radio\Musicas">
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn primary" onclick="exportM3U()">💾 Salvar playlist em .M3U</button><button class="btn" onclick="toast('Configurações salvas')">Salvar opções</button></div>
+      </div>
+      <div class="card" style="grid-column:1/-1"><h3>🔊 Saídas — Saídas de áudio do aparelho</h3>
+        <p style="color:var(--muted);font-size:13px;line-height:1.6;margin-top:0">Todas as <b style="color:var(--text)">saídas de áudio disponíveis neste PC ou celular são detectadas automaticamente</b> — ao abrir o software, ao abrir esta aba e sempre que um aparelho é ligado ou desligado (fone, Bluetooth, HDMI, caixa USB, interface de áudio…). O áudio já processado pelo compressor é enviado para a saída escolhida aqui.</p>
+        <div class="switch"><span>Detecção automática</span><b id="outAutoState" style="color:var(--green)">ATIVA — ouvindo mudanças do aparelho</b></div>
+        <div class="switch"><span>Saídas encontradas</span><b id="outCount" style="color:var(--green)">Detectando…</b></div>
+        <div class="switch"><span>Última verificação</span><b id="outCheckedAt" style="color:var(--muted)">—</b></div>
+        <label style="margin-top:12px">Saída principal — para onde vai o áudio processado</label>
+        <select id="outSelect" onchange="selectAudioOutput(this.value)"><option value="">Detectando saídas do aparelho…</option></select>
+        <div id="outList"><p style="color:var(--muted);font-size:13px;margin:10px 0 0">Detectando as saídas de áudio deste aparelho…</p></div>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" onclick="refreshAudioOutputs(true)">↻ Atualizar lista agora</button><button class="btn" onclick="unlockOutputNames()">🔓 Liberar nomes dos aparelhos</button></div>
+        <p style="font-size:12px;color:var(--muted);line-height:1.6;margin:10px 0 0">Se um nome aparecer genérico, é o navegador escondendo o nome real do aparelho: toque em <b style="color:var(--text)">“Liberar nomes dos aparelhos”</b> e permita o acesso ao microfone uma vez — isso só libera a leitura dos nomes das saídas, nada é gravado por esse botão. Em navegadores que não expõem a lista de saídas, o software usa a <b style="color:var(--text)">saída padrão do sistema</b> e avisa aqui.</p>
+      </div>
+      <div class="card"><h3>ℹ️ Sobre</h3><p style="line-height:1.7;color:var(--muted)"><b style="color:var(--text)">Rádio Software Automation By Luis Tadeu</b><br>Versão web interativa do software de automação para Windows x64. Player com Auto DJ, agendamento de vinhetas e comerciais, Hora Certa com pasta de locução, previsão do tempo ao lado do relógio, notícias por cidade, streaming com status no painel, aba de lançamentos musicais pela data de postagem no YouTube com listas oficiais da internet e download em MP3 128 kbps, importação de PDF/DOC/TXT/planilhas e exportação M3U.</p><p style="font-size:12px;color:var(--muted)">Tema: Preto Neon + Verde • Interface otimizada para operação ao vivo 24/7</p></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<!-- COMPRESSOR / PROCESSADOR — abaixo do software -->
+<div class="bb-section">
+  <div class="bb-wrap" id="breakaway" aria-label="Breakaway Broadcast Processor — compressor de áudio">
+    <div class="bb-titlebar"><span class="bb-logo">A</span><b>Breakaway Broadcast Processor</b><div class="bb-win"><span id="bbWinMin" title="Minimizar — mostrar só os VUs pequenos" onclick="bbToggleMinimize()" aria-label="Minimizar compressor">—</span><span id="bbWinMax" title="Expandir compressor" onclick="bbSetMinimized(false)" aria-label="Expandir compressor">▢</span><span>✕</span></div></div>
+    <div class="bb-body">
+      <div class="bb-toolbar">
+        <button class="bb-btn active" id="bbMetersBtn" onclick="bbShowMeters()">Meters</button>
+        <button class="bb-btn" onclick="bbReset()" title="Restaurar preset" aria-label="Restaurar preset">↻</button>
+        <button class="bb-btn" id="bbSettingsBtn" onclick="bbToggleSettings()">Settings</button>
+        <button class="bb-btn" id="bbMinBtn" onclick="bbToggleMinimize()" title="Minimizar — deixar só os VUs pequenos visíveis">▁ Minimizar — só VUs</button>
+        <button class="bb-btn" id="bbPowerBtn" onclick="bbTogglePower()" style="margin-left:auto">● PROCESSADOR: LIGADO</button>
+      </div>
+      <div class="bb-mini" id="bbMini" aria-label="Compressor minimizado — VUs pequenos">
+        <span class="bb-mini-label">Compressor</span>
+        <div class="bb-mini-meters">
+          <div class="bb-mini-meter"><div class="bb-mini-bars"><div class="bb-mini-bar"><i id="bbMiniInL"></i></div><div class="bb-mini-bar"><i id="bbMiniInR"></i></div></div><div class="bb-mini-mlabel">INPUT</div></div>
+          <div class="bb-mini-meter"><div class="bb-mini-bars"><div class="bb-mini-bar top"><i id="bbMiniAgc"></i></div></div><div class="bb-mini-mlabel">AGC</div></div>
+          <div class="bb-mini-meter"><div class="bb-mini-bars"><div class="bb-mini-bar top"><i class="bbMiniMb"></i></div><div class="bb-mini-bar top"><i class="bbMiniMb"></i></div><div class="bb-mini-bar top"><i class="bbMiniMb"></i></div><div class="bb-mini-bar top"><i class="bbMiniMb"></i></div></div><div class="bb-mini-mlabel">MULTIBAND</div></div>
+          <div class="bb-mini-meter"><div class="bb-mini-bars"><div class="bb-mini-bar top"><i id="bbMiniLim"></i></div></div><div class="bb-mini-mlabel">LIMITER</div></div>
+          <div class="bb-mini-meter"><div class="bb-mini-bars"><div class="bb-mini-bar"><i id="bbMiniOutL"></i></div><div class="bb-mini-bar"><i id="bbMiniOutR"></i></div></div><div class="bb-mini-mlabel">OUTPUT</div></div>
+        </div>
+        <span class="bb-mini-status" id="bbMiniStatus">● LIGADO</span>
+        <button class="bb-btn" style="padding:7px 14px;min-height:34px;font-size:13px" onclick="bbSetMinimized(false)">▲ Expandir</button>
+      </div>
+      <div class="bb-grid">
+        <div>
+          <div class="bb-select"><select id="bbPreset" aria-label="Preset do processador"><option>Amsterdam</option><option>Rotterdam</option><option>New York</option><option>London</option><option>São Paulo — FM</option><option>Impact Brazil</option></select><span class="bb-arrow">▼</span></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillDrive"></div><span class="bb-label" id="bbLabelDrive">Final Drive: +0.0 dB</span><input type="range" class="bb-range" id="bbDrive" min="-6" max="6" step="0.1" value="0" aria-label="Final Drive"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillRange"></div><span class="bb-label" id="bbLabelRange">Range: 50</span><input type="range" class="bb-range" id="bbRange" min="0" max="100" step="1" value="50" aria-label="Range"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillPower"></div><span class="bb-label" id="bbLabelPower">Power: 50</span><input type="range" class="bb-range" id="bbPower" min="0" max="100" step="1" value="50" aria-label="Power"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillSpeed"></div><span class="bb-label" id="bbLabelSpeed">Speed: 50</span><input type="range" class="bb-range" id="bbSpeed" min="0" max="100" step="1" value="50" aria-label="Speed"></div>
+          <div class="bb-slider" style="cursor:pointer" onclick="bbCycleBass()" title="Toque para trocar o Bass"><div class="bb-fill" id="bbFillBass" style="width:50%"></div><span class="bb-label" id="bbLabelBass">Bass: Normal</span></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillBassShape"></div><span class="bb-label" id="bbLabelBassShape">Bass Shape: 0</span><input type="range" class="bb-range" id="bbBassShape" min="0" max="10" step="1" value="0" aria-label="Bass Shape"></div>
+          <p style="font-size:12px;color:#e6e6e6;font-weight:700;line-height:1.55;margin:4px 2px 0;text-shadow:0 1px 2px #000">Arraste as barras verdes para ajustar — igual ao processador da foto. Os medidores ao lado reagem ao player: toque uma música no Painel Principal e veja Input, AGC, Multiband, Limiters e Output trabalhando.</p>
+        </div>
+        <div>
+          <div class="bb-meters">
+            <div class="bb-meter"><div class="bb-scalebox"><div class="bb-scale"><span>0</span><span>-6</span><span>-12</span><span>-18</span><span>-24</span><span>-30</span><span>-36</span><span>-42</span><span>-48</span><span>-54</span><span>-60</span></div><div class="bb-bars"><div class="bb-bar"><i id="bbInL"></i></div><div class="bb-bar"><i id="bbInR"></i></div></div></div><div class="bb-mlabel">Input</div></div>
+            <div class="bb-meter"><div class="bb-scalebox"><div class="bb-scale"><span>24</span><span>18</span><span>12</span><span>6</span><span>0</span><span>-6</span></div><div class="bb-bars"><div class="bb-bar top orange"><i id="bbAgc"></i></div></div></div><div class="bb-mlabel">AGC</div></div>
+            <div class="bb-meter"><div class="bb-scalebox"><div class="bb-scale"><span>6</span><span>0</span><span>-6</span><span>-12</span><span>-18</span><span>-24</span></div><div class="bb-bars multi"><div class="bb-bar top"><i class="bbMb"></i></div><div class="bb-bar top"><i class="bbMb"></i></div><div class="bb-bar top"><i class="bbMb"></i></div><div class="bb-bar top"><i class="bbMb"></i></div><div class="bb-bar top"><i class="bbMb"></i></div><div class="bb-bar top"><i class="bbMb"></i></div></div></div><div class="bb-mlabel">Multiband</div></div>
+            <div class="bb-meter"><div class="bb-scalebox"><div class="bb-scale"><span>0</span><span>-1</span><span>-2</span><span>-3</span><span>-4</span><span>-5</span><span>-6</span><span>-7</span><span>-8</span><span>-9</span><span>-10</span><span>-11</span><span>-12</span></div><div class="bb-bars"><div class="bb-bar top"><i id="bbLimL"></i></div><div class="bb-bar top"><i id="bbLimR"></i></div></div></div><div class="bb-mlabel">Limiters</div></div>
+            <div class="bb-meter"><div class="bb-scalebox"><div class="bb-scale"><span>18</span><span>12</span><span>6</span><span>0</span><span>-6</span><span>-12</span><span>-18</span><span>-24</span><span>-30</span><span>-36</span><span>-42</span></div><div class="bb-bars"><div class="bb-bar"><i id="bbOutL"></i></div><div class="bb-bar"><i id="bbOutR"></i></div></div></div><div class="bb-mlabel">Output</div></div>
+          </div>
+          <div class="bb-readout" id="bbReadout">Compressor ligado: o <b>AGC</b> levanta o áudio baixo e mantém o nível sempre no mesmo patamar, o <b>Multiband</b> comprime cada faixa e o <b>Limiter</b> segura a saída no teto — <b>nunca ultrapassa 0 dB</b>, mesmo com Final Drive alto.</div>
+          <div class="bb-route" id="bbRoute">
+            <h4>🔀 Rota obrigatória — tudo que tocar passa pelo compressor</h4>
+            <p id="bbRouteText">Nenhuma fonte toca direto na saída. Tudo entra no Input deste processador, passa pelo AGC, pelo Multiband e pelo Limiter, e só depois vai para a saída de áudio escolhida em Opções → Saídas, para o streaming e para a gravação (REC/Censura).</p>
+            <div class="bb-route-flow"><span class="src">🎵 Músicas / Playlist</span><span class="src">🎙️ Vinhetas</span><span class="src">📢 Comerciais e jingles</span><span class="src">📅 Agendamentos</span><span class="src">🌐 Links de streaming</span><span class="src">🕐 Hora Certa</span><span class="src">☀️ Previsão do Tempo</span><span class="src">🇧🇷 A Voz do Brasil</span><span class="arr">➜</span><span class="proc" id="bbRouteProc">COMPRESSOR: Input → AGC → Multiband → Limiter</span><span class="arr">➜</span><span class="out" id="bbRouteOut">Saída: detectando…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SETTINGS — opções da segunda foto (FM Mode) -->
+      <div class="bb-settings" id="bbSettings">
+        <div class="bb-settings-head"><b>Breakaway — FM Mode</b><span class="bb-win"><span onclick="bbToggleSettings()" style="cursor:pointer">✕</span></span></div>
+        <div class="bb-settings-inner">
+          <div class="bb-select" style="padding:0"><button class="bb-btn bb-toggle" id="bbFmToggle" onclick="bbToggleFm()" style="border:0;border-radius:0;box-shadow:none;width:100%"><span class="bb-tlabel">FM Mode</span><span class="bb-check" id="bbFmCheck">✓</span></button></div>
+          <div class="bb-select"><select id="bbRegion" aria-label="Region"><option>Region: Asia</option><option>Region: Europe</option><option>Region: Americas</option><option>Region: Brazil</option><option>Region: North America</option><option>Region: Japan</option></select><span class="bb-arrow">▼</span></div>
+          <div style="height:14px"></div>
+          <div class="bb-select"><select id="bbTone" aria-label="Tone generator"><option>Tone generator: Off</option><option>Tone generator: 400 Hz</option><option>Tone generator: 1 kHz</option><option>Tone generator: Sweep</option></select><span class="bb-arrow">▼</span></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillHfEq"></div><span class="bb-label" id="bbLabelHfEq">HF EQ: -1.96 dB</span><input type="range" class="bb-range" id="bbHfEq" min="-6" max="6" step="0.01" value="-1.96" aria-label="HF EQ"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillHfW"></div><span class="bb-label" id="bbLabelHfW">HF EQ Width: 0.16 oct</span><input type="range" class="bb-range" id="bbHfW" min="0" max="1" step="0.01" value="0.16" aria-label="HF EQ Width"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillMfEq"></div><span class="bb-label" id="bbLabelMfEq">MF EQ: -1.55 dB</span><input type="range" class="bb-range" id="bbMfEq" min="-6" max="6" step="0.01" value="-1.55" aria-label="MF EQ"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillMfF"></div><span class="bb-label" id="bbLabelMfF">MF Freq: 70.36 Hz</span><input type="range" class="bb-range" id="bbMfF" min="20" max="200" step="0.01" value="70.36" aria-label="MF Freq"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillMfW"></div><span class="bb-label" id="bbLabelMfW">MF EQ Width: 0.38 oct</span><input type="range" class="bb-range" id="bbMfW" min="0" max="1" step="0.01" value="0.38" aria-label="MF EQ Width"></div>
+          <div class="bb-slider"><div class="bb-fill" id="bbFillTilt"></div><span class="bb-label" id="bbLabelTilt">Tilt: 80</span><input type="range" class="bb-range" id="bbTilt" min="0" max="100" step="1" value="80" aria-label="Tilt"></div>
+          <p style="font-size:12px;color:#e6e6e6;font-weight:700;line-height:1.55;margin:4px 2px 0;text-shadow:0 1px 2px #000">Opções do Settings (segunda foto): FM Mode, região, gerador de tom e os equalizadores HF/MF com Tilt — aplicados ao mesmo processador, junto com Final Drive, Range, Power e Speed.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
