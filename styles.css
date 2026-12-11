@@ -1,3 +1,4 @@
+
 :root{--bg:#030604;--panel:#071009;--panel2:#0a140c;--line:#12351c;--green:#00ff88;--green2:#00cc66;--lime:#b6ff00;--dim:#7aa986;--text:#eafff1;--muted:#8fb99a}
 *{box-sizing:border-box} html,body{max-width:100%;overflow-x:hidden} body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 .layout>*{min-width:0} aside{min-width:0;overflow:hidden} .folder{overflow:hidden} .file span{word-break:break-word;overflow-wrap:anywhere;min-width:0} main{min-width:0} .card{min-width:0;overflow:hidden} select,input{max-width:100%}

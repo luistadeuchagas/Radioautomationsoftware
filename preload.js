@@ -8,12 +8,17 @@
      openSpecialFolder(k) -> caminho da pasta especial (string) ou null
      getSpecialFolder(k)  -> idem
      homePath             -> pasta do usuário (string)
+     fileUrl(path)        -> URL file:// do caminho (para o deck de áudio
+                             tocar MP3s do disco; a interface usa esta
+                             função quando existe, senão monta file://)
    Sem esta ponte a interface usa os seletores do Chromium; com ela, o
    Explorador "Este Computador" lê as unidades e pastas reais do PC
    direto, sem seletor. */
 const { contextBridge, ipcRenderer } = require('electron');
+const { pathToFileURL } = require('url');
 
 contextBridge.exposeInMainWorld('radioAPI', {
+  fileUrl: (filePath) => { try { return pathToFileURL(String(filePath)).href; } catch (e) { return ''; } },
   listDir: (dirPath) => ipcRenderer.invoke('radio:list-dir', dirPath),
   listDrives: () => ipcRenderer.invoke('radio:list-drives'),
   getDrives: () => ipcRenderer.invoke('radio:list-drives'),
