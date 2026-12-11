@@ -238,10 +238,993 @@ function browserOpenExternal(){
 }
 document.getElementById('browserUrl').addEventListener('keydown',function(e){if(e.key==='Enter')browserGo()});
 document.getElementById('browserQuery').addEventListener('keydown',function(e){if(e.key==='Enter')browserGoogleFromStart()});
-// Import
-function parseProg(text){var lines=text.split(/\n/).filter(function(l){return l.trim()});var rows=lines.map(function(l){var m=l.match(/(\d{1,2}:\d{2})\s*[-–—]\s*(.+)/);return m?{time:m[1],title:m[2]}:{time:'--:--',title:l}});document.getElementById('importResult').innerHTML='<table><thead><tr><th>Hora</th><th>Programa</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td><b style="color:var(--green)">'+esc(r.time)+'</b></td><td>'+esc(r.title)+'</td></tr>'}).join('')+'</tbody></table><p style="color:var(--green);font-size:13px;margin-top:10px">✓ '+rows.length+' itens importados — grade seguirá rigorosamente estes horários.</p>';document.getElementById('extracted').textContent=text}
-function importPasted(){parseProg(document.getElementById('pasteProg').value);toast('Programação importada')}
-document.getElementById('fileInput').addEventListener('change',function(e){var f=e.target.files[0];if(!f)return;if(f.name.endsWith('.txt')||f.name.endsWith('.csv')){var r=new FileReader();r.onload=function(){parseProg(r.result)};r.readAsText(f)}else{document.getElementById('extracted').textContent='Arquivo: '+f.name+' ('+Math.round(f.size/1024)+' KB)\nTipo: '+(f.name.split('.').pop().toUpperCase())+'\n\n[Texto extraído do documento]\n06:00 - Abertura\n08:00 - Jornal\n10:00 - Música e Informação\n\nGrade gerada a partir do documento.';parseProg('06:00 - Abertura (extraído de '+f.name+')\n08:00 - Jornal\n10:00 - Música e Informação');toast('Documento importado: '+f.name)}});
+// Import — leitura REAL de PDF, planilhas (XLSX/XLS/ODS/CSV), DOCX/DOC e TXT.
+// Nada aqui inventa grade: se o arquivo não tiver texto legível, o erro é
+// mostrado na tela em vez de uma programação falsa.
+/*IMPORT-CORE-START*/
+function impNorm(s){return String(s==null?'':s).replace(/\u00a0/g,' ').replace(/[ \t]+/g,' ').trim()}
+function impKey(s){return impNorm(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function impPad2(n){return (n<10?'0':'')+n}
+function impLatin1(bytes){var out='';for(var i=0;i<bytes.length;i+=8192){out+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192))}return out}
+async function impInflate(bytes){
+  if(typeof DecompressionStream==='undefined')throw new Error('Este navegador não tem descompactação (DecompressionStream) para abrir o arquivo. Atualize o navegador ou use a versão instalada.');
+  var formats=['deflate','deflate-raw'];
+  for(var i=0;i<formats.length;i++){
+    try{
+      var stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }catch(e){/* tenta o próximo formato */}
+  }
+  throw new Error('Não consegui descompactar parte do arquivo (formato interno não suportado).');
+}
+async function impUnzip(buf){
+  var bytes=new Uint8Array(buf),view=new DataView(buf),files={};
+  var eocd=-1;
+  for(var i=bytes.length-22;i>=0&&i>bytes.length-66000;i--){if(view.getUint32(i,true)===0x06054b50){eocd=i;break}}
+  if(eocd<0)throw new Error('Arquivo compactado inválido (não é um ZIP/XLSX/DOCX de verdade).');
+  var count=view.getUint16(eocd+10,true),pos=view.getUint32(eocd+16,true);
+  for(var n=0;n<count;n++){
+    if(view.getUint32(pos,true)!==0x02014b50)break;
+    var method=view.getUint16(pos+10,true);
+    var compSize=view.getUint32(pos+20,true);
+    var nameLen=view.getUint16(pos+28,true),extraLen=view.getUint16(pos+30,true),commentLen=view.getUint16(pos+32,true);
+    var localPos=view.getUint32(pos+42,true);
+    var name=impLatin1(bytes.subarray(pos+46,pos+46+nameLen));
+    var lNameLen=view.getUint16(localPos+26,true),lExtraLen=view.getUint16(localPos+28,true);
+    var dataStart=localPos+30+lNameLen+lExtraLen;
+    var comp=bytes.subarray(dataStart,dataStart+compSize);
+    if(method===0)files[name]=new Uint8Array(comp);
+    else if(method===8)files[name]=await impInflate(comp);
+    pos+=46+nameLen+extraLen+commentLen;
+  }
+  return files;
+}
+function impDecodeText(bytes){
+  if(bytes.length>=3&&bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF)return new TextDecoder('utf-8').decode(bytes.subarray(3));
+  if(bytes.length>=2&&bytes[0]===0xFF&&bytes[1]===0xFE)return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if(bytes.length>=2&&bytes[0]===0xFE&&bytes[1]===0xFF)return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+  catch(e){return new TextDecoder('windows-1252').decode(bytes)} /* CSV do Excel em português */
+}
+function impXmlText(xml){
+  return String(xml||'')
+    .replace(/<w:tab[^>]*\/>/g,'\t').replace(/<text:tab[^>]*\/>/g,'\t')
+    .replace(/<w:br[^>]*\/>/g,'\n').replace(/<text:line-break[^>]*\/>/g,'\n')
+    .replace(/<[^>]+>/g,'')
+    .replace(/&#x([0-9a-fA-F]+);/g,function(m,h){return String.fromCharCode(parseInt(h,16))})
+    .replace(/&#(\d+);/g,function(m,d){return String.fromCharCode(parseInt(d,10))})
+    .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+}
+function impAttr(tag,name){
+  var m=String(tag).match(new RegExp('(?:^|\\s)'+name.replace(/[:]/g,'\\:')+'="([^"]*)"'));
+  if(!m)m=String(tag).match(new RegExp('(?:^|\\s)'+name.replace(/[:]/g,'\\:')+"='([^']*)'"));
+  return m?impXmlText(m[1]):'';
+}
+/* ---------- horários e linhas da grade ---------- */
+function impMakeTime(h,m,ampm){
+  h=parseInt(h,10);m=parseInt(m,10);
+  if(ampm){ampm=ampm.toLowerCase();if(ampm==='pm'&&h<12)h+=12;if(ampm==='am'&&h===12)h=0}
+  if(h===24&&m===0)h=0;
+  if(isNaN(h)||isNaN(m)||h<0||h>23||m<0||m>59)return null;
+  return impPad2(h)+':'+impPad2(m);
+}
+function impParseTimeCell(s){
+  s=impNorm(s);if(!s)return null;
+  var m=s.match(/^(\d{1,2})[:hH](\d{2})(?::\d{2})?\s*(am|pm)?$/i);
+  if(m)return impMakeTime(m[1],m[2],m[3]);
+  m=s.match(/^(\d{1,2})\s*h(?:oras?)?$/i);
+  if(m)return impMakeTime(m[1],0);
+  m=s.match(/^(\d{1,2}):(\d{2})\s*(?:h|hs|horas)$/i);
+  if(m)return impMakeTime(m[1],m[2]);
+  return null;
+}
+function impTimeRange(s){
+  var m=impNorm(s).match(/^(\d{1,2})[:hH](\d{2})\s*(?:às|as|-|–|—|até)\s*(\d{1,2})[:hH](\d{2})$/i);
+  if(!m)return null;
+  var a=impMakeTime(m[1],m[2]),b=impMakeTime(m[3],m[4]);
+  return a&&b?{start:a,end:b}:null;
+}
+var IMP_DAY_RE=/^(segunda|terca|quarta|quinta|sexta|sabado|domingo|todos os dias|seg a sex|segunda a sexta|finais de semana|fim de semana|dias uteis)\b/;
+var IMP_HEADER_TIME=['hora','horario','inicio','comeco','start','time','horarios'];
+var IMP_HEADER_TITLE=['programa','titulo','nome','descricao','atracao','programacao','conteudo','quadro'];
+function impIsHeaderRow(cells){
+  var keys=cells.map(impKey),hasTime=false,hasTitle=false,headerish=0;
+  keys.forEach(function(k){
+    if(IMP_HEADER_TIME.indexOf(k)>=0){hasTime=true;headerish++}
+    if(IMP_HEADER_TITLE.indexOf(k)>=0){hasTitle=true;headerish++}
+    if(['dia','dias','locutor','apresentador','duracao','termino','fim','tipo','observacao','obs','responsavel'].indexOf(k)>=0)headerish++;
+  });
+  var anyTime=cells.some(function(c){return !!impParseTimeCell(c)});
+  return !anyTime&&((hasTime&&hasTitle)||headerish>=3);
+}
+function impRowsFromMatrix(matrix,sheetLabel){
+  var rows=[],header=null,dayContext='';
+  (matrix||[]).forEach(function(rawCells){
+    var cells=(rawCells||[]).map(impNorm);
+    while(cells.length&&cells[cells.length-1]==='')cells.pop();
+    var filled=cells.filter(function(c){return c!==''});
+    if(!filled.length)return;
+    var joined=filled.join(' ');
+    if(/^p[aá]gina\s+\d+/i.test(joined)||/^\d+\s*\/\s*\d+$/.test(joined))return; /* rodapé de página do PDF */
+    if(impIsHeaderRow(cells)){header=cells;return}
+    var joinedKey=impKey(joined);
+    if(!filled.some(function(c){return !!impParseTimeCell(c)})&&/(^|\s)(hora|horario)(\s|$)/.test(joinedKey)&&/(^|\s)programa(\s|$)/.test(joinedKey))return; /* cabeçalho repetido/quebrado do PDF */
+    if(filled.length===1){
+      var line=filled[0];
+      if(IMP_HEADER_TIME.concat(IMP_HEADER_TITLE,['dia','dias','locutor','apresentador','duracao','termino','fim','tipo','observacao','obs','responsavel']).indexOf(impKey(line))>=0)return; /* palavra solta de cabeçalho */
+      if(!rows.length&&/^(grade|cronograma|escala)\b/.test(impKey(line))&&line.length<=70)return; /* título do documento */
+      var m=line.match(/^(\d{1,2})[:hH](\d{2})(?::\d{2})?\s*(?:[-–—:]\s*|\s+)(.+)$/);
+      if(m&&impMakeTime(m[1],m[2])){
+        rows.push({time:impMakeTime(m[1],m[2]),title:impNorm(m[3]),detail:dayContext});
+        return;
+      }
+      m=line.match(/^(.+?)\s*[-–—]\s*(\d{1,2})[:hH](\d{2})$/);
+      if(m&&impMakeTime(m[2],m[3])){
+        rows.push({time:impMakeTime(m[2],m[3]),title:impNorm(m[1]),detail:dayContext});
+        return;
+      }
+      if(IMP_DAY_RE.test(impKey(line))&&line.length<=70&&!impParseTimeCell(line)){dayContext=line;return}
+      rows.push({time:'--:--',title:line,detail:dayContext});
+      return;
+    }
+    var timeIdx=-1,time=null,rangeEnd='';
+    for(var i=0;i<cells.length;i++){
+      var r=impTimeRange(cells[i]);
+      if(r){timeIdx=i;time=r.start;rangeEnd=r.end;break}
+      var t=impParseTimeCell(cells[i]);
+      if(t){timeIdx=i;time=t;break}
+    }
+    if(timeIdx<0){ /* horário grudado no começo de uma célula: "08:00 Jornal" */
+      for(var j=0;j<cells.length;j++){
+        var mm=cells[j].match(/^(\d{1,2})[:hH](\d{2})\s*[-–—:]?\s+(.+)$/);
+        if(mm&&impMakeTime(mm[1],mm[2])){timeIdx=j;time=impMakeTime(mm[1],mm[2]);cells[j]=impNorm(mm[3]);break}
+      }
+    }
+    var titleIdx=-1;
+    if(header){
+      for(var h=0;h<header.length;h++){if(IMP_HEADER_TITLE.indexOf(impKey(header[h]))>=0&&cells[h]&&h!==timeIdx){titleIdx=h;break}}
+    }
+    if(titleIdx<0){
+      for(var k=0;k<cells.length;k++){if(k!==timeIdx&&cells[k]&&!impParseTimeCell(cells[k])){titleIdx=k;break}}
+    }
+    var details=[];
+    if(rangeEnd)details.push('até '+rangeEnd);
+    var hasDayDetail=false;
+    cells.forEach(function(c,idx){
+      if(!c||idx===timeIdx||idx===titleIdx)return;
+      var label=header&&header[idx]?impNorm(header[idx]):'';
+      if(label&&IMP_HEADER_TIME.indexOf(impKey(label))>=0&&impParseTimeCell(c)){details.push(label+': '+impParseTimeCell(c));return}
+      if(label&&/^(dia|dias)$/.test(impKey(label)))hasDayDetail=true;
+      details.push(label?label+': '+c:c);
+    });
+    if(dayContext&&!hasDayDetail)details.push(dayContext);
+    if(sheetLabel)details.push('Planilha: '+sheetLabel);
+    var title=titleIdx>=0?cells[titleIdx]:'';
+    if(!title&&!time)return;
+    rows.push({time:time||'--:--',title:title||'(sem título)',detail:details.join(' • ')});
+  });
+  return rows;
+}
+function impSplitDelimited(line,delim){
+  var out=[],cur='',inQuotes=false;
+  for(var i=0;i<line.length;i++){
+    var ch=line[i];
+    if(inQuotes){
+      if(ch==='"'){if(line[i+1]==='"'){cur+='"';i++}else inQuotes=false}
+      else cur+=ch;
+    }else if(ch==='"'&&cur.trim()===''){inQuotes=true;cur=''}
+    else if(ch===delim){out.push(cur);cur=''}
+    else cur+=ch;
+  }
+  out.push(cur);
+  return out;
+}
+function impRowsFromText(text){
+  var lines=String(text||'').replace(/\r\n?/g,'\n').split('\n').filter(function(l){return l.trim()!==''});
+  if(!lines.length)return [];
+  var delims=['\t',';','|',','],best=null,bestCount=0;
+  delims.forEach(function(d){
+    var c=lines.reduce(function(acc,l){return acc+(l.split(d).length-1)},0);
+    if(c>bestCount){bestCount=c;best=d}
+  });
+  var matrix;
+  if(best&&bestCount>=Math.max(1,lines.length*0.4)){
+    matrix=lines.map(function(l){return impSplitDelimited(l,best)});
+  }else{
+    matrix=lines.map(function(l){return [l]});
+  }
+  return impRowsFromMatrix(matrix,'');
+}
+function impMatrixToText(matrix){
+  return (matrix||[]).map(function(r){
+    var cells=(r||[]).map(impNorm);
+    while(cells.length&&cells[cells.length-1]==='')cells.pop();
+    return cells.join('\t');
+  }).filter(function(l){return l.replace(/\t/g,'').trim()!==''}).join('\n');
+}
+/* ---------- planilha XLSX / ODS ---------- */
+function impColIndex(letters){var n=0;for(var i=0;i<letters.length;i++)n=n*26+(letters.charCodeAt(i)-64);return n-1}
+function impFractionToTime(v){
+  var total=Math.round(((v%1)+1)%1*24*60);
+  return impPad2(Math.floor(total/60)%24)+':'+impPad2(total%60);
+}
+async function impParseXlsx(buf){
+  var files=await impUnzip(buf);
+  var shared=[];
+  if(files['xl/sharedStrings.xml']){
+    var ss=impDecodeText(files['xl/sharedStrings.xml']);
+    shared=(ss.match(/<si>[\s\S]*?<\/si>/g)||[]).map(function(si){
+      return (si.match(/<t[^>]*>[\s\S]*?<\/t>/g)||[]).map(impXmlText).join('');
+    });
+  }
+  var timeStyles={};
+  if(files['xl/styles.xml']){
+    var styles=impDecodeText(files['xl/styles.xml']);
+    var customFmt={};
+    (styles.match(/<numFmt\b[^>]*\/>/g)||[]).forEach(function(tag){
+      customFmt[impAttr(tag,'numFmtId')]=impAttr(tag,'formatCode');
+    });
+    var xfs=(styles.match(/<cellXfs[\s\S]*?<\/cellXfs>/)||[''])[0];
+    (xfs.match(/<xf\b[^>]*(?:\/>|>[\s\S]*?<\/xf>)/g)||[]).forEach(function(tag,idx){
+      var fmtId=parseInt(impAttr(tag,'numFmtId')||'0',10);
+      var code=(customFmt[fmtId]||'').toLowerCase();
+      var isTime=[14,15,16,17,18,19,20,21,22,45,46,47].indexOf(fmtId)>=0||/(^|[^a-z])h{1,2}\s*:\s*m{1,2}/.test(code)||/\[h\]/.test(code);
+      if(isTime)timeStyles[idx]=true;
+    });
+  }
+  var workbook=files['xl/workbook.xml']?impDecodeText(files['xl/workbook.xml']):'';
+  var rels={};
+  if(files['xl/_rels/workbook.xml.rels']){
+    (impDecodeText(files['xl/_rels/workbook.xml.rels']).match(/<Relationship\b[^>]*\/>/g)||[]).forEach(function(tag){
+      rels[impAttr(tag,'Id')]=impAttr(tag,'Target');
+    });
+  }
+  var sheets=[];
+  (workbook.match(/<sheet\b[^>]*\/>/g)||[]).forEach(function(tag){
+    var name=impAttr(tag,'name')||'Planilha';
+    var target=rels[impAttr(tag,'r:id')]||'';
+    var path=target.replace(/^\//,'');
+    if(path&&path.indexOf('xl/')!==0)path='xl/'+path.replace(/^\.\//,'');
+    if(path&&files[path])sheets.push({name:name,path:path});
+  });
+  if(!sheets.length){
+    Object.keys(files).filter(function(p){return /^xl\/worksheets\/sheet\d+\.xml$/.test(p)}).sort()
+      .forEach(function(p,i){sheets.push({name:'Planilha '+(i+1),path:p})});
+  }
+  if(!sheets.length)throw new Error('Não achei nenhuma aba de planilha dentro do arquivo XLSX.');
+  var allRows=[],texts=[];
+  sheets.forEach(function(sheet){
+    var xml=impDecodeText(files[sheet.path]);
+    var matrix=[];
+    (xml.match(/<row\b[^>]*>[\s\S]*?<\/row>|<row\b[^>]*\/>/g)||[]).forEach(function(rowXml){
+      var cells=[];
+      var cellRe=/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g,m;
+      while((m=cellRe.exec(rowXml))!==null){
+        var attrs=m[1],inner=m[2]||'';
+        var ref=impAttr(attrs,'r');
+        var colMatch=ref.match(/^([A-Z]+)/);
+        var col=colMatch?impColIndex(colMatch[1]):cells.length;
+        var type=impAttr(attrs,'t');
+        var styleIdx=parseInt(impAttr(attrs,'s')||'-1',10);
+        var vMatch=inner.match(/<v>([\s\S]*?)<\/v>/);
+        var raw=vMatch?impXmlText(vMatch[1]):'';
+        var value='';
+        if(type==='s')value=shared[parseInt(raw,10)]||'';
+        else if(type==='inlineStr')value=(inner.match(/<t[^>]*>[\s\S]*?<\/t>/g)||[]).map(impXmlText).join('');
+        else if(type==='str'||type==='e')value=raw;
+        else if(type==='b')value=raw==='1'?'Sim':'Não';
+        else if(raw!==''){
+          var num=parseFloat(raw);
+          if(!isNaN(num)&&timeStyles[styleIdx])value=impFractionToTime(num);
+          else if(!isNaN(num)&&Number.isInteger(num))value=String(num);
+          else value=raw;
+        }
+        while(cells.length<col)cells.push('');
+        cells[col]=value;
+      }
+      matrix.push(cells);
+    });
+    texts.push((sheets.length>1?'=== '+sheet.name+' ===\n':'')+impMatrixToText(matrix));
+    allRows=allRows.concat(impRowsFromMatrix(matrix,sheets.length>1?sheet.name:''));
+  });
+  return {rows:allRows,extracted:texts.join('\n\n')};
+}
+async function impParseOds(buf){
+  var files=await impUnzip(buf);
+  if(!files['content.xml'])throw new Error('Não achei o conteúdo da planilha ODS.');
+  var xml=impDecodeText(files['content.xml']);
+  var tables=xml.match(/<table:table\b[\s\S]*?<\/table:table>/g)||[];
+  var allRows=[],texts=[];
+  tables.forEach(function(tableXml,ti){
+    var name=impAttr((tableXml.match(/<table:table\b[^>]*>/)||[''])[0],'table:name')||('Planilha '+(ti+1));
+    var matrix=[];
+    (tableXml.match(/<table:table-row\b[^>]*>[\s\S]*?<\/table:table-row>/g)||[]).forEach(function(rowXml){
+      var cells=[];
+      var cellRe=/<table:(?:covered-)?table-cell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:(?:covered-)?table-cell>)/g,m;
+      while((m=cellRe.exec(rowXml))!==null){
+        var attrs=m[1],inner=m[2]||'';
+        var repeat=Math.min(parseInt(impAttr(attrs,'table:number-columns-repeated')||'1',10),20);
+        var timeVal=impAttr(attrs,'office:time-value');
+        var value='';
+        var tm=timeVal.match(/PT(\d+)H(\d+)M/);
+        if(tm)value=impMakeTime(tm[1],tm[2])||'';
+        else value=(inner.match(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/g)||[]).map(impXmlText).join(' ');
+        for(var r=0;r<repeat;r++)cells.push(r===0?value:'');
+      }
+      matrix.push(cells);
+    });
+    texts.push((tables.length>1?'=== '+name+' ===\n':'')+impMatrixToText(matrix));
+    allRows=allRows.concat(impRowsFromMatrix(matrix,tables.length>1?name:''));
+  });
+  if(!allRows.length)throw new Error('A planilha ODS abriu, mas nenhuma linha de programação foi encontrada nela.');
+  return {rows:allRows,extracted:texts.join('\n\n')};
+}
+/* ---------- DOCX / DOC ---------- */
+async function impParseDocx(buf){
+  var files=await impUnzip(buf);
+  if(!files['word/document.xml'])throw new Error('Não achei o texto dentro do arquivo DOCX.');
+  var xml=impDecodeText(files['word/document.xml']);
+  var matrix=[],texts=[];
+  var tokenRe=/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g,m;
+  while((m=tokenRe.exec(xml))!==null){
+    var chunk=m[0];
+    if(chunk.indexOf('<w:tbl>')===0){
+      (chunk.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g)||[]).forEach(function(rowXml){
+        var cells=(rowXml.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g)||[]).map(function(cellXml){
+          return (cellXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)||[]).map(function(p){
+            return (p.match(/<w:t[^>]*>[\s\S]*?<\/w:t>/g)||[]).map(impXmlText).join('');
+          }).join(' ');
+        });
+        matrix.push(cells);
+        texts.push(cells.map(impNorm).join('\t'));
+      });
+    }else{
+      var text=(chunk.match(/<w:t[^>]*>[\s\S]*?<\/w:t>/g)||[]).map(impXmlText).join('');
+      if(impNorm(text)){matrix.push([text]);texts.push(impNorm(text))}
+    }
+  }
+  return {rows:impRowsFromMatrix(matrix,''),extracted:texts.join('\n')};
+}
+function impParseDoc(buf){
+  var bytes=new Uint8Array(buf),lines=[];
+  var cur='';
+  for(var i=0;i+1<bytes.length;i+=2){
+    var code=bytes[i]|(bytes[i+1]<<8);
+    if(code===13||code===10){if(cur.trim().length>=3)lines.push(cur.trim());cur=''}
+    else if(code>=32&&code<0xFFFD&&!(code>=0xE000&&code<=0xF8FF))cur+=String.fromCharCode(code);
+    else{if(cur.trim().length>=3)lines.push(cur.trim());cur=''}
+  }
+  if(cur.trim().length>=3)lines.push(cur.trim());
+  var useful=lines.filter(function(l){return /[A-Za-zÀ-ÿ]{3,}/.test(l)&&l.length<=300});
+  var text=useful.join('\n');
+  var rows=impRowsFromText(text);
+  if(!rows.some(function(r){return r.time!=='--:--'})){
+    throw new Error('Este .doc é do formato antigo do Word e não deu para ler a grade dele. Abra no Word/LibreOffice e salve como .docx, .xlsx ou PDF com texto, depois importe de novo.');
+  }
+  return {rows:rows,extracted:text};
+}
+/* ---------- PDF ---------- */
+var IMP_CP1252_EXTRA={0x80:'€',0x82:'‚',0x83:'ƒ',0x84:'„',0x85:'…',0x86:'†',0x87:'‡',0x88:'ˆ',0x89:'‰',0x8A:'Š',0x8B:'‹',0x8C:'Œ',0x8E:'Ž',0x91:'‘',0x92:'’',0x93:'“',0x94:'”',0x95:'•',0x96:'–',0x97:'—',0x98:'˜',0x99:'™',0x9A:'š',0x9B:'›',0x9C:'œ',0x9E:'ž',0x9F:'Ÿ'};
+function impByteChar(b){return IMP_CP1252_EXTRA[b]||String.fromCharCode(b)}
+var IMP_GLYPH_NAMES={space:' ',exclam:'!',quotedbl:'"',numbersign:'#',dollar:'$',percent:'%',ampersand:'&',quotesingle:"'",parenleft:'(',parenright:')',asterisk:'*',plus:'+',comma:',',hyphen:'-',period:'.',slash:'/',colon:':',semicolon:';',less:'<',equal:'=',greater:'>',question:'?',at:'@',bracketleft:'[',backslash:'\\',bracketright:']',asciicircum:'^',underscore:'_',grave:'`',braceleft:'{',bar:'|',braceright:'}',asciitilde:'~',bullet:'•',endash:'–',emdash:'—',quoteleft:'‘',quoteright:'’',quotedblleft:'“',quotedblright:'”',ellipsis:'…',aacute:'á',acircumflex:'â',atilde:'ã',agrave:'à',eacute:'é',ecircumflex:'ê',iacute:'í',oacute:'ó',ocircumflex:'ô',otilde:'õ',uacute:'ú',ccedilla:'ç',Aacute:'Á',Acircumflex:'Â',Atilde:'Ã',Agrave:'À',Eacute:'É',Ecircumflex:'Ê',Iacute:'Í',Oacute:'Ó',Ocircumflex:'Ô',Otilde:'Õ',Uacute:'Ú',Ccedilla:'Ç',adieresis:'ä',odieresis:'ö',udieresis:'ü',ntilde:'ñ',Ntilde:'Ñ',ordfeminine:'ª',ordmasculine:'º',degree:'°'};
+function impGlyphNameChar(name){
+  if(IMP_GLYPH_NAMES[name])return IMP_GLYPH_NAMES[name];
+  if(/^[A-Za-z0-9]$/.test(name))return name;
+  var uni=name.match(/^uni([0-9A-Fa-f]{4})$/);
+  if(uni)return String.fromCharCode(parseInt(uni[1],16));
+  return '';
+}
+function impHexToUnicode(hex){
+  var out='';
+  if(hex.length%4===0&&hex.length>=4){
+    for(var i=0;i<hex.length;i+=4)out+=String.fromCharCode(parseInt(hex.substr(i,4),16));
+    return out;
+  }
+  for(var j=0;j+1<hex.length;j+=2)out+=impByteChar(parseInt(hex.substr(j,2),16));
+  return out;
+}
+function impParseCMap(text){
+  var map={},codeLen=1;
+  var cs=text.match(/begincodespacerange([\s\S]*?)endcodespacerange/);
+  if(cs){var first=cs[1].match(/<([0-9A-Fa-f]+)>/);if(first)codeLen=Math.max(1,first[1].length/2)}
+  var bf;
+  var bfRe=/beginbfchar([\s\S]*?)endbfchar/g;
+  while((bf=bfRe.exec(text))!==null){
+    var pairRe=/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g,p;
+    while((p=pairRe.exec(bf[1]))!==null)map[parseInt(p[1],16)]=impHexToUnicode(p[2]);
+  }
+  var brRe=/beginbfrange([\s\S]*?)endbfrange/g;
+  while((bf=brRe.exec(text))!==null){
+    var lineRe=/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<([0-9A-Fa-f]+)>|\[([^\]]*)\])/g,l;
+    while((l=lineRe.exec(bf[1]))!==null){
+      var lo=parseInt(l[1],16),hi=parseInt(l[2],16);
+      if(l[4]){
+        var base=impHexToUnicode(l[4]);
+        for(var code=lo;code<=hi&&code-lo<10000;code++){
+          map[code]=base.slice(0,-1)+String.fromCharCode(base.charCodeAt(base.length-1)+(code-lo));
+        }
+      }else if(l[5]){
+        var dsts=l[5].match(/<([0-9A-Fa-f]+)>/g)||[];
+        dsts.forEach(function(d,idx){map[lo+idx]=impHexToUnicode(d.replace(/[<>]/g,''))});
+      }
+    }
+  }
+  return {map:map,codeLen:codeLen};
+}
+function impPdfDecode(bytes,font,mergedCmap){
+  if(bytes.length>=2&&bytes[0]===0xFE&&bytes[1]===0xFF){
+    var u='';for(var i=2;i+1<bytes.length;i+=2)u+=String.fromCharCode((bytes[i]<<8)|bytes[i+1]);return u;
+  }
+  var cmap=(font&&font.cmap)||mergedCmap;
+  if(cmap&&Object.keys(cmap.map).length){
+    var out='',len=cmap.codeLen||1;
+    for(var j=0;j<bytes.length;j+=len){
+      var code=0;
+      for(var k=0;k<len&&j+k<bytes.length;k++)code=(code<<8)|bytes[j+k];
+      if(cmap.map[code]!==undefined)out+=cmap.map[code];
+      else if(len===1)out+=impByteChar(code);
+      else if(code>=32&&code<0xD800)out+=String.fromCharCode(code);
+    }
+    return out;
+  }
+  if(font&&font.differences){
+    return bytes.map(function(b){return font.differences[b]!==undefined?font.differences[b]:impByteChar(b)}).join('');
+  }
+  if(font&&font.subtype==='Type0'){
+    var s='';
+    for(var n=0;n+1<bytes.length;n+=2){var c=(bytes[n]<<8)|bytes[n+1];if(c>=32&&c<0xD800)s+=String.fromCharCode(c)}
+    return s;
+  }
+  return bytes.map(impByteChar).join('');
+}
+function impPdfLiteralBytes(s,start){
+  var bytes=[],depth=1,i=start+1;
+  while(i<s.length&&depth>0){
+    var ch=s[i];
+    if(ch==='\\'){
+      var next=s[i+1];
+      if(next==='n'){bytes.push(10);i+=2}
+      else if(next==='r'){bytes.push(13);i+=2}
+      else if(next==='t'){bytes.push(9);i+=2}
+      else if(next==='b'){bytes.push(8);i+=2}
+      else if(next==='f'){bytes.push(12);i+=2}
+      else if(next==='('||next===')'||next==='\\'){bytes.push(next.charCodeAt(0));i+=2}
+      else if(next>='0'&&next<='7'){
+        var oct=next,j=i+2;
+        while(j<s.length&&oct.length<3&&s[j]>='0'&&s[j]<='7'){oct+=s[j];j++}
+        bytes.push(parseInt(oct,8)&0xFF);i=j;
+      }
+      else if(next==='\n'){i+=2}
+      else if(next==='\r'){i+=2;if(s[i]==='\n')i++}
+      else{bytes.push(next.charCodeAt(0)&0xFF);i+=2}
+    }else if(ch==='('){depth++;bytes.push(40);i++}
+    else if(ch===')'){depth--;if(depth>0)bytes.push(41);i++}
+    else{bytes.push(ch.charCodeAt(0)&0xFF);i++}
+  }
+  return {bytes:bytes,end:i};
+}
+function impEstWidth(text,size){return String(text).length*(size||12)*0.48}
+function impPdfContentItems(content,fontMap,mergedCmap){
+  var items=[],stack=[],font=null,fontSize=12;
+  var lineX=0,lineY=0,curX=0,leading=0;
+  var ctm={a:1,b:0,c:0,d:1,e:0,f:0},ctmStack=[];
+  function addText(bytes){
+    var text=impPdfDecode(bytes,font,mergedCmap);
+    if(impNorm(text)){
+      var x=curX*ctm.a+lineY*ctm.c+ctm.e;
+      var y=curX*ctm.b+lineY*ctm.d+ctm.f;
+      var size=Math.abs(fontSize*Math.sqrt(ctm.a*ctm.a+ctm.b*ctm.b))||fontSize;
+      items.push({x:x,y:y,size:size,text:text});
+    }
+    curX+=impEstWidth(text,fontSize);
+  }
+  function newline(){lineY-=leading||fontSize*1.2;curX=lineX}
+  var i=0;
+  while(i<content.length){
+    var ch=content[i];
+    if(ch==='%' ){while(i<content.length&&content[i]!=='\n')i++;continue}
+    if(/\s/.test(ch)){i++;continue}
+    if(ch==='('){var lit=impPdfLiteralBytes(content,i);stack.push({str:lit.bytes});i=lit.end;continue}
+    if(ch==='<'){
+      if(content[i+1]==='<'){stack.push({dict:true});i+=2;continue}
+      var endHex=content.indexOf('>',i);
+      if(endHex<0)break;
+      var hex=content.slice(i+1,endHex).replace(/\s/g,'');
+      if(hex.length%2)hex+='0';
+      var hb=[];for(var h=0;h+1<hex.length;h+=2)hb.push(parseInt(hex.substr(h,2),16));
+      stack.push({str:hb});i=endHex+1;continue;
+    }
+    if(ch==='>'&&content[i+1]==='>'){stack.push({dictEnd:true});i+=2;continue}
+    if(ch==='['){stack.push({arrStart:true});i++;continue}
+    if(ch===']'){
+      var arr=[];
+      while(stack.length&&!stack[stack.length-1].arrStart)arr.unshift(stack.pop());
+      stack.pop();stack.push({arr:arr});i++;continue;
+    }
+    if(ch==='/'){
+      var nm=content.slice(i).match(/^\/([^\s\/\[\]<>()%]+)/);
+      stack.push({name:nm?nm[1]:''});i+=nm?nm[0].length:1;continue;
+    }
+    var word=content.slice(i).match(/^[^\s\/\[\]<>()%]+/);
+    if(!word){i++;continue}
+    var tok=word[0];i+=tok.length;
+    if(/^[+-]?(\d+\.?\d*|\.\d+)$/.test(tok)){stack.push({num:parseFloat(tok)});continue}
+    var nums=stack.filter(function(o){return o.num!==undefined}).map(function(o){return o.num});
+    var strs=stack.filter(function(o){return o.str!==undefined});
+    var names=stack.filter(function(o){return o.name!==undefined});
+    var arrs=stack.filter(function(o){return o.arr!==undefined});
+    if(tok==='Tf'&&names.length){font=fontMap[names[names.length-1].name]||null;fontSize=nums.length?nums[nums.length-1]:12}
+    else if(tok==='Tm'&&nums.length>=6){lineX=nums[4];lineY=nums[5];curX=lineX}
+    else if((tok==='Td'||tok==='TD')&&nums.length>=2){lineX+=nums[0];lineY+=nums[1];curX=lineX;if(tok==='TD')leading=-nums[1]}
+    else if(tok==='TL'&&nums.length)leading=nums[nums.length-1];
+    else if(tok==='T*')newline();
+    else if(tok==='Tj'&&strs.length)addText(strs[strs.length-1].str);
+    else if(tok==="'"&&strs.length){newline();addText(strs[strs.length-1].str)}
+    else if(tok==='"'&&strs.length){newline();addText(strs[strs.length-1].str)}
+    else if(tok==='TJ'&&arrs.length){
+      var parts=arrs[arrs.length-1].arr;
+      var allBytes=[],textSoFar='';
+      parts.forEach(function(p){
+        if(p.str!==undefined){allBytes=allBytes.concat(p.str)}
+        else if(p.num!==undefined&&p.num<-180){allBytes.push(32)}
+      });
+      addText(allBytes);
+    }
+    else if(tok==='q')ctmStack.push({a:ctm.a,b:ctm.b,c:ctm.c,d:ctm.d,e:ctm.e,f:ctm.f});
+    else if(tok==='Q'){if(ctmStack.length)ctm=ctmStack.pop()}
+    else if(tok==='cm'&&nums.length>=6){
+      var m={a:nums[0],b:nums[1],c:nums[2],d:nums[3],e:nums[4],f:nums[5]};
+      ctm={a:m.a*ctm.a+m.b*ctm.c,b:m.a*ctm.b+m.b*ctm.d,c:m.c*ctm.a+m.d*ctm.c,d:m.c*ctm.b+m.d*ctm.d,e:m.e*ctm.a+m.f*ctm.c+ctm.e,f:m.e*ctm.b+m.f*ctm.d+ctm.f};
+    }
+    else if(tok==='BT'){lineX=0;lineY=0;curX=0}
+    stack=[];
+  }
+  return items;
+}
+function impItemsToRows(items){
+  var sorted=items.slice().sort(function(a,b){return b.y-a.y||a.x-b.x});
+  var groups=[];
+  sorted.forEach(function(item){
+    var tol=Math.max(2,(item.size||12)*0.45);
+    var g=null;
+    for(var i=groups.length-1;i>=0;i--){
+      if(Math.abs(groups[i].y-item.y)<=tol){g=groups[i];break}
+      if(groups[i].y-item.y>tol*3)break;
+    }
+    if(!g){g={y:item.y,items:[]};groups.push(g)}
+    g.items.push(item);
+  });
+  /* colunas da tabela: inícios de texto que se repetem na página e os
+     inícios da linha de cabeçalho (Hora | Programa | Dias...). É isso que
+     separa o horário alinhado à direita do título colado nele. */
+  var columnStarts=[];
+  items.forEach(function(item){
+    var found=null;
+    columnStarts.forEach(function(cs){if(Math.abs(cs.x-item.x)<=3)found=cs});
+    if(found)found.count++;
+    else columnStarts.push({x:item.x,count:1});
+  });
+  columnStarts=columnStarts.filter(function(cs){return cs.count>=2}).map(function(cs){return cs.x});
+  groups.forEach(function(g){
+    var joinedKey=impKey(g.items.map(function(it){return it.text}).join(' '));
+    if(/(^|\s)(hora|horario)(\s|$)/.test(joinedKey)&&/(^|\s)programa(\s|$)/.test(joinedKey)){
+      g.items.forEach(function(it){if(!columnStarts.some(function(x){return Math.abs(x-it.x)<=3}))columnStarts.push(it.x)});
+    }
+  });
+  var rows=[];
+  groups.forEach(function(g){
+    var cells=[],cur=null,prev=null,prevText='';
+    g.items.slice().sort(function(a,b){return a.x-b.x}).forEach(function(item){
+      var text=impNorm(item.text);
+      if(!text)return;
+      if(!cur){cur=text}
+      else{
+        var gap=item.x-(prev.x+impEstWidth(prev.text,prev.size));
+        var atColumn=columnStarts.some(function(x){return Math.abs(x-item.x)<=3&&item.x>prev.x+2});
+        var prevIsTime=!!impParseTimeCell(prevText)||!!impTimeRange(prevText);
+        if(gap>Math.max(8,(prev.size||12)*0.75)||atColumn||prevIsTime){cells.push(cur);cur=text}
+        else cur+=(gap>(prev.size||12)*0.18&&!/\s$/.test(cur)?' ':'')+text;
+      }
+      prev=item;prevText=text;
+    });
+    if(cur)cells.push(cur);
+    var line=cells.join('\t');
+    if(line.trim()!=='')rows.push({y:g.y,line:line});
+  });
+  return rows;
+}
+function impItemsToLines(items){
+  return impItemsToRows(items).map(function(r){return r.line});
+}
+function impMergePdfPages(pages){
+  /* planilha larga impressa em PDF: as colunas que não cabem vão para a
+     página seguinte, nas mesmas alturas. Junta de volta na linha certa. */
+  var out=[];
+  pages.forEach(function(pageRows){
+    var hasTime=pageRows.some(function(r){return /(^|\t|\s)\d{1,2}[:hH]\d{2}(\t|\s|$)/.test(r.line)});
+    var prevPage=out.length?out[out.length-1]:null;
+    var matched=0;
+    if(!hasTime&&prevPage&&pageRows.length){
+      pageRows.forEach(function(r){
+        if(prevPage.some(function(p){return Math.abs(p.y-r.y)<=3}))matched++;
+      });
+    }
+    if(!hasTime&&prevPage&&pageRows.length&&matched>=Math.ceil(pageRows.length*0.6)){
+      pageRows.forEach(function(r){
+        var target=null;
+        prevPage.forEach(function(p){if(Math.abs(p.y-r.y)<=3)target=p});
+        if(target)target.line+='\t'+r.line.replace(/\t/g,' ');
+        else prevPage.push(r);
+      });
+      prevPage.sort(function(a,b){return b.y-a.y});
+    }else if(pageRows.length){
+      out.push(pageRows.slice());
+    }
+  });
+  var lines=[];
+  out.forEach(function(pageRows){pageRows.forEach(function(r){lines.push(r.line)})});
+  return lines;
+}
+function impPdfRefAfter(dict,key){
+  var m=String(dict).match(new RegExp('/'+key+'\\s+(\\d+)\\s+\\d+\\s+R'));
+  return m?parseInt(m[1],10):null;
+}
+function impPdfDictSlice(text,start){
+  var depth=0,i=start;
+  while(i<text.length-1){
+    if(text.substr(i,2)==='<<'){depth++;i+=2}
+    else if(text.substr(i,2)==='>>'){depth--;i+=2;if(depth===0)return text.slice(start,i)}
+    else i++;
+  }
+  return text.slice(start);
+}
+async function impParsePdf(buf){
+  var bytes=new Uint8Array(buf);
+  var head=impLatin1(bytes.subarray(0,Math.min(bytes.length,2048)));
+  if(head.indexOf('%PDF')<0)throw new Error('Este arquivo não é um PDF de verdade (não começa com %PDF).');
+  var whole=impLatin1(bytes);
+  if(/\/Encrypt\s+\d+\s+\d+\s+R/.test(whole))throw new Error('Este PDF está protegido por senha/criptografia. Remova a senha ou exporte a planilha original (.xlsx) e importe de novo.');
+  var objects={};
+  var objRe=/(\d+)\s+(\d+)\s+obj\b/g,m;
+  var pendingStreams=[];
+  while((m=objRe.exec(whole))!==null){
+    var id=parseInt(m[1],10);
+    var bodyStart=m.index+m[0].length;
+    var bodyEnd=whole.indexOf('endobj',bodyStart);
+    if(bodyEnd<0)bodyEnd=whole.length;
+    var streamIdx=whole.indexOf('stream',bodyStart);
+    var dict,streamBytes=null;
+    if(streamIdx>=0&&streamIdx<bodyEnd){
+      dict=whole.slice(bodyStart,streamIdx);
+      var dataStart=streamIdx+6;
+      if(whole[dataStart]==='\r'&&whole[dataStart+1]==='\n')dataStart+=2;
+      else if(whole[dataStart]==='\n'||whole[dataStart]==='\r')dataStart+=1;
+      var dataEnd=whole.indexOf('endstream',dataStart);
+      if(dataEnd<0)dataEnd=bodyEnd;
+      var rawEnd=dataEnd;
+      while(rawEnd>dataStart&&(whole[rawEnd-1]==='\n'||whole[rawEnd-1]==='\r'))rawEnd--;
+      streamBytes=bytes.subarray(dataStart,rawEnd);
+      pendingStreams.push({id:id,dict:dict,raw:streamBytes});
+    }else{
+      dict=whole.slice(bodyStart,bodyEnd);
+    }
+    objects[id]={dict:dict,stream:null,order:m.index};
+  }
+  for(var s=0;s<pendingStreams.length;s++){
+    var ps=pendingStreams[s];
+    if(/\/FlateDecode/.test(ps.dict)){
+      try{objects[ps.id].stream=await impInflate(ps.raw)}
+      catch(e){objects[ps.id].stream=ps.raw}
+    }else objects[ps.id].stream=ps.raw;
+  }
+  /* objetos guardados dentro de Object Streams (PDF moderno do Excel) */
+  Object.keys(objects).forEach(function(id){
+    var obj=objects[id];
+    if(!obj.stream||!/\/Type\s*\/ObjStm/.test(obj.dict))return;
+    var nMatch=obj.dict.match(/\/N\s+(\d+)/),fMatch=obj.dict.match(/\/First\s+(\d+)/);
+    if(!nMatch||!fMatch)return;
+    var text=impLatin1(obj.stream);
+    var first=parseInt(fMatch[1],10),count=parseInt(nMatch[1],10);
+    var header=text.slice(0,first).trim().split(/\s+/).map(Number);
+    for(var k=0;k<count;k++){
+      var oid=header[k*2],off=header[k*2+1];
+      var nextOff=k+1<count?header[k*2+3]:text.length-first;
+      if(oid!==undefined&&!objects[oid]){
+        objects[oid]={dict:text.slice(first+off,first+nextOff),stream:null,order:obj.order};
+      }
+    }
+  });
+  var cmapsByObj={},mergedMap={},mergedCodeLen=1;
+  Object.keys(objects).forEach(function(id){
+    var obj=objects[id];
+    if(!obj.stream)return;
+    var text=impLatin1(obj.stream);
+    if(text.indexOf('beginbfchar')>=0||text.indexOf('beginbfrange')>=0){
+      var cmap=impParseCMap(text);
+      cmapsByObj[id]=cmap;
+      Object.keys(cmap.map).forEach(function(code){if(mergedMap[code]===undefined)mergedMap[code]=cmap.map[code]});
+      if(cmap.codeLen>mergedCodeLen)mergedCodeLen=cmap.codeLen;
+    }
+  });
+  var mergedCmap=Object.keys(mergedMap).length?{map:mergedMap,codeLen:mergedCodeLen}:null;
+  var fontsById={};
+  Object.keys(objects).forEach(function(id){
+    var dict=objects[id].dict;
+    var sub=dict.match(/\/Subtype\s*\/(Type0|Type1|TrueType|MMType1|CIDFontType0|CIDFontType2)/);
+    if(!sub&&!/\/Type\s*\/Font/.test(dict))return;
+    var font={subtype:sub?sub[1]:'',cmap:null,differences:null};
+    var tu=impPdfRefAfter(dict,'ToUnicode');
+    if(tu!==null&&cmapsByObj[tu])font.cmap=cmapsByObj[tu];
+    var desc=dict.match(/\/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R/);
+    if(desc&&objects[desc[1]]){
+      var dTu=impPdfRefAfter(objects[desc[1]].dict,'ToUnicode');
+      if(!font.cmap&&dTu!==null&&cmapsByObj[dTu])font.cmap=cmapsByObj[dTu];
+    }
+    var encRef=impPdfRefAfter(dict,'Encoding');
+    var encText=encRef!==null&&objects[encRef]?objects[encRef].dict:dict;
+    var diff=encText.match(/\/Differences\s*\[([^\]]*)\]/);
+    if(diff){
+      font.differences={};
+      var idx=0;
+      diff[1].replace(/(\d+)|\/([^\s\/\[\]]+)/g,function(mm,num,name){
+        if(num!==undefined&&num!=='')idx=parseInt(num,10);
+        else if(name){font.differences[idx]=impGlyphNameChar(name);idx++}
+        return mm;
+      });
+    }
+    fontsById[id]=font;
+  });
+  function fontMapForPage(pageDict,depth){
+    var resourcesText=pageDict;
+    var resRef=impPdfRefAfter(pageDict,'Resources');
+    if(resRef!==null&&objects[resRef])resourcesText=objects[resRef].dict;
+    var fontIdx=resourcesText.indexOf('/Font');
+    var map={};
+    if(fontIdx>=0){
+      var after=resourcesText.slice(fontIdx+5);
+      var fontRef=after.match(/^\s+(\d+)\s+\d+\s+R/);
+      var fontDictText=after;
+      if(fontRef&&objects[fontRef[1]])fontDictText=objects[fontRef[1]].dict;
+      else{
+        var dictStart=fontDictText.indexOf('<<');
+        if(dictStart>=0)fontDictText=impPdfDictSlice(fontDictText,dictStart);
+      }
+      var re=/\/([^\s\/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g,fm;
+      while((fm=re.exec(fontDictText))!==null){
+        if(fontsById[fm[2]])map[fm[1]]=fontsById[fm[2]];
+      }
+    }
+    if(!Object.keys(map).length&&depth<6){
+      var parent=impPdfRefAfter(pageDict,'Parent');
+      if(parent!==null&&objects[parent])return fontMapForPage(objects[parent].dict,depth+1);
+    }
+    return map;
+  }
+  function pageOrder(){
+    var catalogId=null;
+    Object.keys(objects).forEach(function(id){if(/\/Type\s*\/Catalog/.test(objects[id].dict))catalogId=id});
+    var ordered=[];
+    function walk(id,depth){
+      if(depth>10||!objects[id])return;
+      var dict=objects[id].dict;
+      if(/\/Type\s*\/Page(?![s\w])/.test(dict)){ordered.push(id);return}
+      var kids=dict.match(/\/Kids\s*\[([^\]]*)\]/);
+      if(kids){
+        var re=/(\d+)\s+\d+\s+R/g,km;
+        while((km=re.exec(kids[1]))!==null)walk(km[1],depth+1);
+      }
+    }
+    if(catalogId!==null){
+      var pagesRef=impPdfRefAfter(objects[catalogId].dict,'Pages');
+      if(pagesRef!==null)walk(String(pagesRef),0);
+    }
+    if(!ordered.length){
+      ordered=Object.keys(objects).filter(function(id){return /\/Type\s*\/Page(?![s\w])/.test(objects[id].dict)})
+        .sort(function(a,b){return objects[a].order-objects[b].order});
+    }
+    return ordered;
+  }
+  var pages=[];
+  pageOrder().forEach(function(pageId){
+    var page=objects[pageId];
+    var contentIds=[];
+    var contentsArr=page.dict.match(/\/Contents\s*\[([^\]]*)\]/);
+    if(contentsArr){
+      var re=/(\d+)\s+\d+\s+R/g,cm;
+      while((cm=re.exec(contentsArr[1]))!==null)contentIds.push(cm[1]);
+    }else{
+      var single=impPdfRefAfter(page.dict,'Contents');
+      if(single!==null)contentIds.push(String(single));
+    }
+    var fontMap=fontMapForPage(page.dict,0);
+    var items=[];
+    contentIds.forEach(function(cid){
+      if(objects[cid]&&objects[cid].stream){
+        items=items.concat(impPdfContentItems(impLatin1(objects[cid].stream),fontMap,mergedCmap));
+      }
+    });
+    pages.push(impItemsToRows(items));
+  });
+  var lines=impMergePdfPages(pages);
+  if(!lines.length){ /* PDF sem árvore de páginas legível: lê todo stream de conteúdo */
+    Object.keys(objects).sort(function(a,b){return objects[a].order-objects[b].order}).forEach(function(id){
+      var obj=objects[id];
+      if(!obj.stream)return;
+      var text=impLatin1(obj.stream);
+      if(text.indexOf('BT')>=0&&(text.indexOf('Tj')>=0||text.indexOf('TJ')>=0)){
+        lines=lines.concat(impItemsToLines(impPdfContentItems(text,{},mergedCmap)));
+      }
+    });
+  }
+  var extracted=lines.join('\n');
+  var rows=impRowsFromText(extracted);
+  return {rows:rows,extracted:extracted};
+}
+/* ---------- bibliotecas de reserva (só quando precisa) ---------- */
+var impScriptCache={};
+function impLoadScript(src){
+  if(impScriptCache[src])return impScriptCache[src];
+  impScriptCache[src]=new Promise(function(resolve,reject){
+    var script=document.createElement('script');
+    var timer=setTimeout(function(){reject(new Error('tempo esgotado'))},20000);
+    script.src=src;
+    script.onload=function(){clearTimeout(timer);resolve()};
+    script.onerror=function(){clearTimeout(timer);delete impScriptCache[src];reject(new Error('sem conexão'))};
+    document.head.appendChild(script);
+  });
+  return impScriptCache[src];
+}
+async function impParsePdfFallback(buf){
+  await impLoadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  if(typeof pdfjsLib==='undefined')throw new Error('biblioteca de PDF não carregou');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  var pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0))}).promise;
+  var pages=[];
+  for(var p=1;p<=pdf.numPages;p++){
+    var page=await pdf.getPage(p);
+    var tc=await page.getTextContent();
+    var items=tc.items.filter(function(it){return it.str&&it.str.trim()}).map(function(it){
+      return {x:it.transform[4],y:it.transform[5],size:Math.abs(it.transform[3])||it.height||12,text:it.str};
+    });
+    pages.push(impItemsToRows(items));
+  }
+  var extracted=impMergePdfPages(pages).join('\n');
+  return {rows:impRowsFromText(extracted),extracted:extracted};
+}
+async function impParseXls(buf){
+  try{
+    await impLoadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  }catch(e){
+    throw new Error('Planilha .xls (formato antigo) precisa da biblioteca online e ela não carregou — confira a internet, ou salve a planilha como .xlsx e importe de novo.');
+  }
+  if(typeof XLSX==='undefined')throw new Error('A biblioteca de planilhas não carregou. Salve o arquivo como .xlsx e importe de novo.');
+  var wb=XLSX.read(new Uint8Array(buf),{type:'array',cellDates:true});
+  var allRows=[],texts=[];
+  wb.SheetNames.forEach(function(name){
+    var matrix=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:false,defval:''});
+    texts.push((wb.SheetNames.length>1?'=== '+name+' ===\n':'')+impMatrixToText(matrix));
+    allRows=allRows.concat(impRowsFromMatrix(matrix,wb.SheetNames.length>1?name:''));
+  });
+  return {rows:allRows,extracted:texts.join('\n\n')};
+}
+/* ---------- entrada principal ---------- */
+async function impImportFile(file){
+  var name=file.name||'arquivo';
+  var ext=(name.split('.').pop()||'').toLowerCase();
+  var buf=await file.arrayBuffer();
+  var result=null;
+  if(ext==='txt'||ext==='csv'||ext==='tsv'){
+    var text=impDecodeText(new Uint8Array(buf));
+    result={rows:impRowsFromText(text),extracted:text};
+  }else if(ext==='xlsx'||ext==='xlsm'){
+    result=await impParseXlsx(buf);
+  }else if(ext==='ods'){
+    result=await impParseOds(buf);
+  }else if(ext==='docx'){
+    result=await impParseDocx(buf);
+  }else if(ext==='doc'){
+    result=impParseDoc(buf);
+  }else if(ext==='xls'){
+    result=await impParseXls(buf);
+  }else if(ext==='pdf'){
+    result=await impParsePdf(buf);
+    var timed=result.rows.filter(function(r){return r.time!=='--:--'}).length;
+    if(!timed){ /* tenta o leitor completo antes de desistir */
+      try{
+        var fb=await impParsePdfFallback(buf);
+        if(fb.rows.filter(function(r){return r.time!=='--:--'}).length>timed)result=fb;
+      }catch(e){/* fica com a leitura local */}
+    }
+    if(!result.rows.length||result.extracted.replace(/\s/g,'').length<10){
+      throw new Error('Não encontrei texto dentro deste PDF — ele parece ser imagem/escaneado (foto da planilha), sem camada de texto. Exporte a planilha original (.xlsx) ou gere o PDF direto do Excel/LibreOffice (com texto selecionável) e importe de novo.');
+    }
+  }else{
+    throw new Error('Formato ".'+ext+'" não é suportado. Importe PDF, XLSX, XLS, ODS, CSV, DOCX, DOC ou TXT.');
+  }
+  if(!result.rows.length){
+    throw new Error('O arquivo "'+name+'" abriu, mas nenhuma linha de programação foi encontrada nele. Confira se a grade tem horários (ex.: 08:00) e títulos.');
+  }
+  result.label=name;
+  return result;
+}
+function renderGrade(rows,extracted,label){
+  var box=document.getElementById('importResult');
+  var timed=rows.filter(function(r){return r.time!=='--:--'}).length;
+  var hasDetail=rows.some(function(r){return r.detail});
+  if(!rows.length){
+    box.innerHTML='<p style="color:#ffe600">⚠ Nenhum item encontrado'+(label?' em '+esc(label):'')+'.</p>';
+  }else{
+    box.innerHTML='<div style="overflow:auto"><table><thead><tr><th>Hora</th><th>Programa</th>'+(hasDetail?'<th>Detalhes</th>':'')+'</tr></thead><tbody>'
+      +rows.map(function(r){
+        return '<tr><td><b style="color:var(--green)">'+esc(r.time)+'</b></td><td>'+esc(r.title)+'</td>'
+          +(hasDetail?'<td style="color:var(--muted);font-size:12px">'+esc(r.detail||'')+'</td>':'')+'</tr>';
+      }).join('')
+      +'</tbody></table></div>'
+      +'<p style="color:var(--green);font-size:13px;margin-top:10px">✓ '+rows.length+' itens importados'+(label?' de '+esc(label):'')
+      +' — '+timed+' com horário. A grade segue rigorosamente os horários do arquivo.</p>'
+      +(timed<rows.length?'<p style="color:#ffe600;font-size:12px;margin-top:4px">⚠ '+(rows.length-timed)+' linha(s) sem horário reconhecido (marcadas --:--). Confira o texto extraído abaixo.</p>':'');
+  }
+  document.getElementById('extracted').textContent=extracted||'—';
+}
+function parseProg(text){
+  var rows=impRowsFromText(text);
+  renderGrade(rows,text,'texto colado');
+  return rows;
+}
+function importPasted(){
+  var text=document.getElementById('pasteProg').value;
+  if(!text.trim()){toast('Cole a programação primeiro');return}
+  var rows=parseProg(text);
+  toast(rows.length?('Programação importada — '+rows.length+' itens'):'Nenhum item reconhecido no texto colado');
+}
+async function handleImportFiles(fileList){
+  var files=Array.prototype.slice.call(fileList||[]);
+  if(!files.length)return;
+  var status=document.getElementById('importStatus');
+  var allRows=[],allTexts=[],labels=[],errors=[];
+  for(var i=0;i<files.length;i++){
+    if(status)status.textContent='⏳ Lendo '+files[i].name+'…';
+    try{
+      var result=await impImportFile(files[i]);
+      allRows=allRows.concat(result.rows);
+      allTexts.push((files.length>1?'=== '+files[i].name+' ===\n':'')+result.extracted);
+      labels.push(files[i].name);
+    }catch(e){
+      errors.push(files[i].name+': '+(e&&e.message?e.message:String(e)));
+    }
+  }
+  if(allRows.length){
+    renderGrade(allRows,allTexts.join('\n\n'),labels.join(', '));
+    toast('Importado: '+allRows.length+' itens da grade');
+  }else{
+    document.getElementById('importResult').innerHTML='<p style="color:#ff5252;line-height:1.6">✖ Não consegui ler a programação.<br>'+errors.map(esc).join('<br>')+'</p>';
+    document.getElementById('extracted').textContent=errors.join('\n')||'—';
+    toast('Não consegui ler o arquivo — veja o motivo na grade');
+  }
+  if(status){
+    status.textContent=allRows.length
+      ?('✓ '+allRows.length+' itens lidos de '+labels.join(', ')+(errors.length?(' • Falhou: '+errors.join(' | ')):''))
+      :('✖ '+errors.join(' | '));
+    status.style.color=errors.length&&!allRows.length?'#ff5252':'var(--green)';
+  }
+}
+/*IMPORT-CORE-END*/
+(function(){
+  var input=document.getElementById('fileInput');
+  var drop=document.getElementById('dropImport');
+  if(input)input.addEventListener('change',function(e){handleImportFiles(e.target.files);e.target.value=''});
+  if(drop){
+    drop.addEventListener('dragover',function(e){e.preventDefault();drop.style.borderColor='var(--green)'});
+    drop.addEventListener('dragleave',function(){drop.style.borderColor=''});
+    drop.addEventListener('drop',function(e){
+      e.preventDefault();drop.style.borderColor='';
+      if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)handleImportFiles(e.dataTransfer.files);
+    });
+    drop.addEventListener('click',function(e){
+      if(input&&e.target!==input)input.click();
+    });
+  }
+})();
 var dz=document.getElementById('dropZone');dz.addEventListener('dragover',function(e){e.preventDefault();dz.style.borderColor='var(--green)'});dz.addEventListener('drop',function(e){e.preventDefault();var name=e.dataTransfer.getData('text/plain');if(!name)return;var entry=null;for(var i=0;i<pcEntries.length;i++){if(pcEntries[i].name===name){entry=pcEntries[i];break}}if(entry&&entry.add)entry.add();else addToPlaylist(name)});
 // Clock + LEDs + progress
 function tickClock(){var n=new Date();document.getElementById('clock').textContent=n.toLocaleTimeString('pt-BR');document.getElementById('dateStr').textContent=n.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}

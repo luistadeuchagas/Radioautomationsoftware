@@ -325,8 +325,9 @@
   <!-- IMPORTAR -->
   <section class="section" id="importar">
     <div class="grid">
-      <div class="card"><h3>📄 Importar PDF, DOC, DOCX, TXT ou Planilha (CSV)</h3>
-        <div class="drop" id="dropImport"><p style="font-size:28px;margin:0">📂</p><p><b>Arraste o arquivo aqui</b> ou clique para selecionar</p><p style="color:var(--muted);font-size:13px">O texto é extraído e convertido em grade de programação, seguindo rigorosamente os horários do cronograma.</p><input type="file" id="fileInput" accept=".txt,.csv,.pdf,.doc,.docx" style="margin-top:10px"></div>
+      <div class="card"><h3>📄 Importar PDF ou Planilha da Programação</h3>
+        <div class="drop" id="dropImport" style="cursor:pointer"><p style="font-size:28px;margin:0">📂</p><p><b>Arraste o arquivo aqui</b> ou clique para selecionar</p><p style="color:var(--muted);font-size:13px">Lê de verdade a tabela do <b>PDF</b> (inclusive o gerado pelo Excel) e das planilhas <b>XLSX, XLS, ODS e CSV</b>, além de DOCX, DOC e TXT — célula por célula, com horários, dias e detalhes, seguindo rigorosamente o cronograma. Pode selecionar vários arquivos de uma vez.</p><input type="file" id="fileInput" accept=".txt,.csv,.tsv,.pdf,.doc,.docx,.xlsx,.xlsm,.xls,.ods" multiple style="margin-top:10px"></div>
+        <p id="importStatus" aria-live="polite" style="font-size:13px;margin:10px 0 0;color:var(--muted)">Nenhum arquivo lido ainda nesta sessão.</p>
         <label style="margin-top:14px">Ou cole a programação (um item por linha: HH:MM - Título)</label>
         <textarea id="pasteProg" rows="6" style="width:100%" placeholder="Cole aqui a programação, um item por linha: HH:MM - Título"></textarea>
         <button class="btn primary" style="margin-top:10px" onclick="importPasted()">Importar e gerar grade</button>
